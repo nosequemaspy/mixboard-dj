@@ -162,6 +162,8 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [downloadOpen, setDownloadOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [selectedFolderIds, setSelectedFolderIds] = useState<Set<number>>(new Set());
   const downloadRef = useRef<HTMLDivElement>(null);
 
   const playerActive = usePlayerStore(s => s.sessionPlayerActive);
@@ -215,14 +217,26 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
   const handleExportSession = async (folderIds?: number[]) => {
     if (downloading) return;
     setDownloadOpen(false);
+    setDownloadProgress(0);
     setDownloading(true);
     try {
-      await api.exportSession(session.id, folderIds);
+      await api.exportSession(session.id, folderIds, (pct) => setDownloadProgress(pct));
     } catch {
       // ignore
     } finally {
       setDownloading(false);
+      setDownloadProgress(0);
+      setSelectedFolderIds(new Set());
     }
+  };
+
+  const toggleFolderSelection = (folderId: number) => {
+    setSelectedFolderIds(prev => {
+      const next = new Set(prev);
+      if (next.has(folderId)) next.delete(folderId);
+      else next.add(folderId);
+      return next;
+    });
   };
 
   const shareUrl = `${window.location.origin}/s/${session.share_code}`;
@@ -396,7 +410,7 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
           {/* Download dropdown */}
           <div className="relative" ref={downloadRef}>
             <button
-              onClick={() => setDownloadOpen(o => !o)}
+              onClick={() => { setDownloadOpen(o => !o); setSelectedFolderIds(new Set()); }}
               disabled={downloading}
               className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium min-h-[32px] bg-bg-tertiary text-text-muted hover:text-text-primary transition-colors disabled:opacity-50"
               title="Descargar sesión"
@@ -415,34 +429,91 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
               <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z" /></svg>
             </button>
             {downloadOpen && (
-              <div className="absolute right-0 top-full mt-1 z-50 min-w-[200px] bg-bg-primary border border-border rounded-lg shadow-lg py-1">
+              <div className="absolute right-0 top-full mt-1 z-50 min-w-[240px] bg-bg-primary border border-border rounded-lg shadow-lg py-1">
+                {/* Full session download */}
                 <button
                   onClick={() => handleExportSession()}
-                  className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-tertiary transition-colors"
+                  className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-tertiary transition-colors font-medium"
                 >
                   Descargar sesión completa
                 </button>
                 {folders.length > 0 && (
                   <>
                     <div className="border-t border-border my-1" />
+                    <div className="px-3 py-1">
+                      <span className="text-[10px] text-text-muted uppercase tracking-wider">Etiquetas</span>
+                    </div>
                     {folders.map(f => (
-                      <button
-                        key={f.id}
-                        onClick={() => handleExportSession([f.id])}
-                        className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-tertiary transition-colors flex items-center gap-2"
-                      >
+                      <div key={f.id} className="flex items-center gap-2 px-3 py-1.5 hover:bg-bg-tertiary transition-colors">
+                        {/* Checkbox for multi-select */}
+                        <button
+                          onClick={() => toggleFolderSelection(f.id)}
+                          className={`w-3.5 h-3.5 rounded border flex-shrink-0 flex items-center justify-center transition-colors ${
+                            selectedFolderIds.has(f.id) ? 'bg-accent border-accent' : 'border-border hover:border-text-muted'
+                          }`}
+                        >
+                          {selectedFolderIds.has(f.id) && (
+                            <svg width="8" height="8" viewBox="0 0 16 16" fill="white">
+                              <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                            </svg>
+                          )}
+                        </button>
                         <span
                           className="w-2.5 h-2.5 rounded-full flex-shrink-0"
                           style={{ backgroundColor: f.color }}
                         />
-                        Descargar {f.name}
-                      </button>
+                        {/* Click label to toggle selection */}
+                        <button
+                          onClick={() => toggleFolderSelection(f.id)}
+                          className="flex-1 text-left text-xs text-text-primary truncate"
+                        >
+                          {f.name}
+                        </button>
+                        {/* Individual download button */}
+                        <button
+                          onClick={() => handleExportSession([f.id])}
+                          className="p-1 text-text-muted hover:text-accent transition-colors flex-shrink-0"
+                          title={`Descargar solo ${f.name}`}
+                        >
+                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                          </svg>
+                        </button>
+                      </div>
                     ))}
+                    {/* Download selected folders button */}
+                    {selectedFolderIds.size > 0 && (
+                      <>
+                        <div className="border-t border-border my-1" />
+                        <div className="px-3 py-1.5">
+                          <button
+                            onClick={() => handleExportSession(Array.from(selectedFolderIds))}
+                            className="w-full py-2 rounded-md text-xs font-medium bg-accent/20 text-accent hover:bg-accent/30 transition-colors"
+                          >
+                            Descargar {selectedFolderIds.size} etiqueta{selectedFolderIds.size > 1 ? 's' : ''} juntas
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
               </div>
             )}
           </div>
+          {/* Download progress bar */}
+          {downloading && (
+            <div className="flex items-center gap-2 px-2">
+              <div className="w-20 h-1.5 bg-bg-tertiary rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-accent rounded-full transition-all duration-300"
+                  style={{ width: `${downloadProgress}%` }}
+                />
+              </div>
+              <span className="text-[10px] text-accent font-mono tabular-nums">{downloadProgress}%</span>
+            </div>
+          )}
           <Button size="sm" variant="ghost" onClick={copyLink}>
             {copied ? 'Copied!' : 'Copy Link'}
           </Button>

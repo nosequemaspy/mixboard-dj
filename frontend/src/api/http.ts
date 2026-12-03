@@ -90,7 +90,7 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
-  exportSession: async (sessionId: number, folderIds?: number[]) => {
+  exportSession: async (sessionId: number, folderIds?: number[], onProgress?: (pct: number) => void) => {
     const res = await fetch(`${API_BASE}/audio/export-session`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -106,7 +106,28 @@ export const api = {
       const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)/i);
       if (match) filename = decodeURIComponent(match[1]);
     }
-    const blob = await res.blob();
+
+    const contentLength = res.headers.get('content-length');
+    const total = contentLength ? parseInt(contentLength, 10) : 0;
+
+    let blob: Blob;
+    if (total && onProgress && res.body) {
+      const reader = res.body.getReader();
+      const chunks: BlobPart[] = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value as unknown as BlobPart);
+        received += value.length;
+        onProgress(Math.min(99, Math.round((received / total) * 100)));
+      }
+      blob = new Blob(chunks);
+    } else {
+      blob = await res.blob();
+    }
+    onProgress?.(100);
+
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

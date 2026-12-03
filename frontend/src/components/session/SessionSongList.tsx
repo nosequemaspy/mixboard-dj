@@ -93,7 +93,7 @@ function SeparatorBanner({ text, onEdit, onRemove }: { text: string; onEdit: (te
   );
 }
 
-function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, activeFolder, isSelected, onToggleSelect, onMoveUp, onMoveDown, onMoveToPosition, totalItems, isFirst, isLast, playerActive, isCurrent, onPlayItem, onAddToQueue, onToggleTransitionEditor, isEditingTransition, restrictedMode, nextItem, isInQueue, isTagSelected, onTagSelect }: {
+function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, activeFolder, isSelected, onToggleSelect, onMoveUp, onMoveDown, onMoveToPosition, totalItems, isFirst, isLast, playerActive, isCurrent, onPlayItem, onAddToQueue, onToggleTransitionEditor, isEditingTransition, restrictedMode, nextItem, isInQueue, isTagSelected, onTagSelect, onDeckPick }: {
   item: SessionItem;
   sessionId: number;
   password?: string;
@@ -120,6 +120,7 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
   isInQueue?: boolean;
   isTagSelected?: boolean;
   onTagSelect?: (itemId: number) => void;
+  onDeckPick?: (item: SessionItem) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
 
@@ -174,6 +175,8 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
     onTagSelect?.(item.id);
     if (playerActive && onPlayItem) {
       onPlayItem(item);
+    } else if (!playerActive && onDeckPick) {
+      onDeckPick(item);
     }
   };
 
@@ -740,6 +743,7 @@ export function SessionSongList({
                 isInQueue={playerActive ? queuedSongIds.has(item.song_id) : false}
                 isTagSelected={item.id === selectedItemId}
                 onTagSelect={onSelectItem}
+                onDeckPick={!playerActive ? (it) => setDeckPickerItem(it) : undefined}
               />
             ))}
           </SortableContext>
