@@ -11,6 +11,7 @@ interface LibraryStore {
   sortDir: 'asc' | 'desc';
   loading: boolean;
   stemSeparationStatus: Record<number, 'processing' | 'ready' | 'error'>;
+  stemSeparationProgress: Record<number, number>;
   setSearch: (search: string) => void;
   setSelectedCategory: (id: number | null) => void;
   setSort: (field: string, dir: 'asc' | 'desc') => void;
@@ -19,6 +20,7 @@ interface LibraryStore {
   addSong: (song: Song) => void;
   removeSong: (id: number) => void;
   startStemSeparation: (songId: number) => void;
+  updateStemProgress: (songId: number, progress: number) => void;
   resolveStemStatus: (songId: number, status: 'ready' | 'error') => void;
   getStemStatus: (songId: number) => 'processing' | 'ready' | 'error' | null;
 }
@@ -34,6 +36,7 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
   sortDir: 'desc',
   loading: false,
   stemSeparationStatus: {},
+  stemSeparationProgress: {},
   setSearch: (search) => set({ search }),
   setSelectedCategory: (id) => set({ selectedCategoryId: id }),
   setSort: (field, dir) => set({ sortBy: field, sortDir: dir }),
@@ -102,18 +105,30 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
       }
     }, 300000);
   },
+  updateStemProgress: (songId: number, progress: number) => {
+    set(state => ({
+      stemSeparationProgress: {
+        ...state.stemSeparationProgress,
+        [songId]: Math.round(progress * 100),
+      },
+    }));
+  },
   resolveStemStatus: (songId: number, status: 'ready' | 'error') => {
     // Clear polling if running
     if (stemPollingIntervals[songId]) {
       clearInterval(stemPollingIntervals[songId]);
       delete stemPollingIntervals[songId];
     }
-    set(state => ({
-      stemSeparationStatus: {
-        ...state.stemSeparationStatus,
-        [songId]: status,
-      },
-    }));
+    set(state => {
+      const { [songId]: _, ...restProgress } = state.stemSeparationProgress;
+      return {
+        stemSeparationStatus: {
+          ...state.stemSeparationStatus,
+          [songId]: status,
+        },
+        stemSeparationProgress: restProgress,
+      };
+    });
   },
   getStemStatus: (songId: number) => {
     return get().stemSeparationStatus[songId] ?? null;

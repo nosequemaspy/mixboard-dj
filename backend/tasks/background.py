@@ -33,6 +33,7 @@ async def update_task_progress(db: Session, task_id: str, progress: float, statu
         "task_id": task_id,
         "progress": progress,
         "status": status,
+        "song_id": task.related_song_id if task else None,
     })
 
 

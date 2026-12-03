@@ -53,6 +53,10 @@ export function useWebSocket() {
 
     const unsub1 = wsClient.on('task_progress', (data) => {
       updateTask(data);
+      // Update stem separation progress if this task is for a song
+      if (data.song_id && typeof data.progress === 'number') {
+        useLibraryStore.getState().updateStemProgress(data.song_id, data.progress);
+      }
     });
 
     const unsub2 = wsClient.on('task_complete', (data) => {

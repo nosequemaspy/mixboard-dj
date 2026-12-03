@@ -171,7 +171,9 @@ export function SessionSongEditor() {
   // Stems
   const startStemSeparation = useLibraryStore(s => s.startStemSeparation);
   const stemSeparationStatus = useLibraryStore(s => s.stemSeparationStatus);
+  const stemSeparationProgress = useLibraryStore(s => s.stemSeparationProgress);
   const separatingStems = song ? (stemSeparationStatus[song.id] === 'processing' || song.stems_status === 'processing') : false;
+  const stemProgress = song ? (stemSeparationProgress[song.id] ?? 0) : 0;
   const stemsStatus = song?.stems_status;
   const canMuteVocals = stemsStatus === 'ready';
 
@@ -985,7 +987,7 @@ export function SessionSongEditor() {
         <div className="flex items-center shrink-0 sm:hidden">
           <TBtn icon={<IconScissors />} label="Dividir" onClick={splitAtPlayhead} disabled={!displayDuration || clips.length === 0} />
           <TBtn icon={<IconTransition />} label="Trans" onClick={setTransitionAtPlayhead} disabled={!displayDuration} />
-          <TBtn icon={<IconMicOff />} label={separatingStems ? '...' : muteStartMark !== null ? 'Mute▸' : 'Mute'} onClick={handleMuteAction} disabled={separatingStems}
+          <TBtn icon={<IconMicOff />} label={separatingStems ? `${stemProgress}%` : muteStartMark !== null ? 'Mute▸' : 'Mute'} onClick={handleMuteAction} disabled={separatingStems}
             active={muteStartMark !== null} activeClass="bg-purple-500/20 text-purple-400" />
           <TBtn icon={<IconTrash />} label={cutStartMark !== null ? 'Del▸' : 'Eliminar'} onClick={handleCutAction}
             active={cutStartMark !== null} activeClass="bg-danger/20 text-danger" />
@@ -994,12 +996,18 @@ export function SessionSongEditor() {
 
         {canMuteVocals ? (
           <span className="text-[9px] bg-success/15 text-success px-1.5 py-0.5 rounded font-bold shrink-0 hidden sm:inline">STEMS</span>
+        ) : separatingStems ? (
+          <span className="hidden sm:inline-flex items-center gap-1.5 shrink-0">
+            <span className="relative w-16 h-1.5 bg-warning/20 rounded-full overflow-hidden">
+              <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
+                style={{ width: `${stemProgress}%` }} />
+            </span>
+            <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress}%</span>
+          </span>
         ) : (
-          <button onClick={handleSeparateStems} disabled={separatingStems}
-            className={`text-[9px] px-1.5 py-0.5 rounded font-bold shrink-0 transition-all hidden sm:inline ${
-              separatingStems ? 'bg-warning/15 text-warning animate-pulse' : 'bg-accent/10 text-accent hover:bg-accent/20'
-            }`}
-          >{separatingStems ? 'SEPARANDO...' : 'STEMS'}</button>
+          <button onClick={handleSeparateStems}
+            className="text-[9px] px-1.5 py-0.5 rounded font-bold shrink-0 transition-all hidden sm:inline bg-accent/10 text-accent hover:bg-accent/20"
+          >STEMS</button>
         )}
 
         <div className="w-px h-4 bg-border/30 hidden sm:block" />
@@ -1020,7 +1028,7 @@ export function SessionSongEditor() {
         <TBtn icon={<IconTransition />} label="Trans" shortcut="T"
           onClick={setTransitionAtPlayhead} disabled={!displayDuration} />
         <div className="w-px h-3.5 bg-border/20 mx-0.5" />
-        <TBtn icon={<IconMicOff />} label={separatingStems ? 'Separando...' : muteStartMark !== null ? 'Mute ▸' : 'Mute'} shortcut="M"
+        <TBtn icon={<IconMicOff />} label={separatingStems ? `Separando ${stemProgress}%` : muteStartMark !== null ? 'Mute ▸' : 'Mute'} shortcut="M"
           onClick={handleMuteAction} disabled={separatingStems}
           active={muteStartMark !== null} activeClass="bg-purple-500/20 text-purple-400" />
         <TBtn icon={<IconTrash />} label={cutStartMark !== null ? 'Eliminar ▸' : 'Eliminar'} shortcut="D"
@@ -1060,7 +1068,15 @@ export function SessionSongEditor() {
             <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
             <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
           </svg>
-          <span className="text-[11px] text-warning font-medium">Separando stems... El mute estara disponible cuando termine.</span>
+          <span className="text-[11px] text-warning font-medium flex-1">
+            Separando stems{stemProgress > 0 ? ` (${stemProgress}%)` : '...'} — El mute estara disponible cuando termine.
+          </span>
+          {stemProgress > 0 && (
+            <div className="relative w-24 h-1.5 bg-warning/20 rounded-full overflow-hidden shrink-0">
+              <div className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
+                style={{ width: `${stemProgress}%` }} />
+            </div>
+          )}
         </div>
       )}
 

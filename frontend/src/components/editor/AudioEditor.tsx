@@ -121,7 +121,9 @@ export function AudioEditor() {
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const startStemSeparation = useLibraryStore(s => s.startStemSeparation);
   const stemSeparationStatus = useLibraryStore(s => s.stemSeparationStatus);
+  const stemSeparationProgress = useLibraryStore(s => s.stemSeparationProgress);
   const separatingStems = selectedSong ? (stemSeparationStatus[selectedSong.id] === 'processing' || selectedSong.stems_status === 'processing') : false;
+  const stemProgress = selectedSong ? (stemSeparationProgress[selectedSong.id] ?? 0) : 0;
   const [instStatus, setInstStatus] = useState<'none' | 'loading' | 'ready' | 'playing' | 'error'>('none');
 
 
@@ -772,17 +774,20 @@ export function AudioEditor() {
                   </span>
                 )}
               </div>
+            ) : separatingStems || stemsStatus === 'processing' ? (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="relative w-16 h-1.5 bg-warning/20 rounded-full overflow-hidden">
+                  <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
+                    style={{ width: `${stemProgress}%` }} />
+                </span>
+                <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress}%</span>
+              </span>
             ) : (
               <button
                 onClick={handleSeparateStems}
-                disabled={separatingStems || stemsStatus === 'processing'}
-                className={`text-[9px] px-2 py-0.5 rounded font-bold transition-all ${
-                  separatingStems || stemsStatus === 'processing'
-                    ? 'bg-warning/15 text-warning animate-pulse'
-                    : 'bg-accent/15 text-accent hover:bg-accent/25'
-                }`}
+                className="text-[9px] px-2 py-0.5 rounded font-bold transition-all bg-accent/15 text-accent hover:bg-accent/25"
               >
-                {separatingStems || stemsStatus === 'processing' ? 'SEPARANDO...' : 'SEPARAR STEMS'}
+                SEPARAR STEMS
               </button>
             )}
 
@@ -1022,7 +1027,7 @@ export function AudioEditor() {
                 <>
                   {' '}&middot;{' '}
                   <button onClick={handleSeparateStems} disabled={separatingStems} className="text-accent hover:underline">
-                    {separatingStems ? 'Separando...' : 'Separar stems para mute vocal'}
+                    {separatingStems ? `Separando stems (${stemProgress}%)...` : 'Separar stems para mute vocal'}
                   </button>
                 </>
               )}
