@@ -239,6 +239,15 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
     });
   };
 
+  const handleResetPlayed = async () => {
+    try {
+      await api.resetAllPlayed(session.id, password);
+      onUpdate();
+    } catch {
+      // ignore
+    }
+  };
+
   const shareUrl = `${window.location.origin}/s/${session.share_code}`;
   const pendingCount = session.suggestions.filter(s => s.status === 'pending').length;
   const notesCount = session.notes?.length || 0;
@@ -615,6 +624,8 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
                 playerActive={playerActive}
                 selectedItemId={selectedItemId}
                 onSelectItem={setSelectedItemId}
+                onAssignTag={handleAssignTag}
+                onResetPlayed={handleResetPlayed}
               />
             </div>
           </div>

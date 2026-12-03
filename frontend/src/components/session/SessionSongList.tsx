@@ -21,6 +21,8 @@ interface SessionSongListProps {
   playerActive?: boolean;
   selectedItemId?: number | null;
   onSelectItem?: (itemId: number) => void;
+  onAssignTag?: (itemId: number, folderId: number) => void;
+  onResetPlayed?: () => void;
 }
 
 function formatDuration(s: number) {
@@ -93,7 +95,7 @@ function SeparatorBanner({ text, onEdit, onRemove }: { text: string; onEdit: (te
   );
 }
 
-function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, activeFolder, isSelected, onToggleSelect, onMoveUp, onMoveDown, onMoveToPosition, totalItems, isFirst, isLast, playerActive, isCurrent, onPlayItem, onAddToQueue, onToggleTransitionEditor, isEditingTransition, restrictedMode, nextItem, isInQueue, isTagSelected, onTagSelect, onDeckPick }: {
+function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, activeFolder, isSelected, onToggleSelect, onMoveUp, onMoveDown, onMoveToPosition, totalItems, isFirst, isLast, playerActive, isCurrent, onPlayItem, onAddToQueue, onToggleTransitionEditor, isEditingTransition, restrictedMode, nextItem, isInQueue, isTagSelected, onTagSelect, onDeckPick, onAssignTag }: {
   item: SessionItem;
   sessionId: number;
   password?: string;
@@ -121,12 +123,15 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
   isTagSelected?: boolean;
   onTagSelect?: (itemId: number) => void;
   onDeckPick?: (item: SessionItem) => void;
+  onAssignTag?: (itemId: number, folderId: number) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: item.id });
 
   const [posMenuOpen, setPosMenuOpen] = useState(false);
   const [posInput, setPosInput] = useState('');
   const posMenuRef = useRef<HTMLDivElement>(null);
+  const [tagMenuOpen, setTagMenuOpen] = useState(false);
+  const tagMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!posMenuOpen) return;
@@ -136,6 +141,15 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, [posMenuOpen]);
+
+  useEffect(() => {
+    if (!tagMenuOpen) return;
+    const close = (e: MouseEvent) => {
+      if (tagMenuRef.current && !tagMenuRef.current.contains(e.target as Node)) setTagMenuOpen(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [tagMenuOpen]);
 
   const submitPosMove = () => {
     const num = parseInt(posInput, 10);
@@ -414,6 +428,48 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
           )}
         </div>
       )}
+      {/* Tag assign button */}
+      {!hideEditControls && folders.length > 0 && (
+        <div className="relative shrink-0" ref={tagMenuRef}>
+          <button
+            onClick={e => { e.stopPropagation(); setTagMenuOpen(o => !o); }}
+            className={`text-xs px-2 py-1.5 min-w-[30px] min-h-[30px] flex items-center justify-center rounded transition-colors ${
+              itemFolders.length > 0 ? 'bg-accent/20 text-accent' : 'bg-bg-tertiary text-text-muted hover:text-accent'
+            }`}
+            title="Etiquetar"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+              <line x1="7" y1="7" x2="7.01" y2="7" />
+            </svg>
+          </button>
+          {tagMenuOpen && (
+            <div
+              className="absolute right-0 top-full mt-1 z-50 min-w-[160px] bg-bg-primary border border-border rounded-lg shadow-lg py-1"
+              onClick={e => e.stopPropagation()}
+            >
+              {folders.map(f => {
+                const isAssigned = itemFolderIds.includes(f.id);
+                return (
+                  <button
+                    key={f.id}
+                    onClick={() => { onAssignTag?.(item.id, f.id); setTagMenuOpen(false); }}
+                    className="w-full text-left px-3 py-1.5 text-xs hover:bg-bg-tertiary transition-colors flex items-center gap-2"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: f.color }} />
+                    <span className={`flex-1 truncate ${isAssigned ? 'text-accent font-medium' : 'text-text-primary'}`}>{f.name}</span>
+                    {isAssigned && (
+                      <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor" className="text-accent shrink-0">
+                        <path d="M13.78 4.22a.75.75 0 010 1.06l-7.25 7.25a.75.75 0 01-1.06 0L2.22 9.28a.75.75 0 011.06-1.06L6 10.94l6.72-6.72a.75.75 0 011.06 0z"/>
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
       {/* Separator — always available */}
       <button
         onClick={e => { e.stopPropagation(); setSeparator(item.separator_text ? null : 'Separador'); }}
@@ -479,6 +535,8 @@ export function SessionSongList({
   playerActive,
   selectedItemId,
   onSelectItem,
+  onAssignTag,
+  onResetPlayed,
 }: SessionSongListProps) {
   const [search, setSearch] = useState('');
   const [selectedItemIds, setSelectedItemIds] = useState<Set<number>>(new Set());
@@ -690,6 +748,22 @@ export function SessionSongList({
         </div>
       </div>
 
+      {/* Reset played bar */}
+      {onResetPlayed && items.some(i => i.is_played) && (
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-success/10 border-b border-success/30">
+          <span className="text-xs text-success font-medium">
+            {items.filter(i => i.is_played).length} reproducida{items.filter(i => i.is_played).length !== 1 ? 's' : ''}
+          </span>
+          <div className="flex-1" />
+          <button
+            onClick={onResetPlayed}
+            className="text-[10px] px-2 py-1 rounded bg-success/20 text-success hover:bg-success/30 transition-colors font-medium"
+          >
+            Reactivar todas
+          </button>
+        </div>
+      )}
+
       {/* Floating action bar for selection */}
       {hasSelection && (
         <div className="flex items-center gap-2 px-3 py-1.5 bg-accent/10 border-b border-accent/30">
@@ -749,6 +823,7 @@ export function SessionSongList({
                 isTagSelected={item.id === selectedItemId}
                 onTagSelect={onSelectItem}
                 onDeckPick={!playerActive ? (it) => setDeckPickerItem(it) : undefined}
+                onAssignTag={onAssignTag}
               />
             ))}
           </SortableContext>
