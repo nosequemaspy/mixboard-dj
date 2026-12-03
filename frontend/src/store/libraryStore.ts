@@ -19,6 +19,7 @@ interface LibraryStore {
   addSong: (song: Song) => void;
   removeSong: (id: number) => void;
   startStemSeparation: (songId: number) => void;
+  resolveStemStatus: (songId: number, status: 'ready' | 'error') => void;
   getStemStatus: (songId: number) => 'processing' | 'ready' | 'error' | null;
 }
 
@@ -84,7 +85,7 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
 
     stemPollingIntervals[songId] = poll;
 
-    // Timeout after 2 minutes
+    // Timeout after 5 minutes (stem separation can be slow on HF Space)
     setTimeout(() => {
       if (stemPollingIntervals[songId]) {
         clearInterval(stemPollingIntervals[songId]);
@@ -99,7 +100,20 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
           }));
         }
       }
-    }, 120000);
+    }, 300000);
+  },
+  resolveStemStatus: (songId: number, status: 'ready' | 'error') => {
+    // Clear polling if running
+    if (stemPollingIntervals[songId]) {
+      clearInterval(stemPollingIntervals[songId]);
+      delete stemPollingIntervals[songId];
+    }
+    set(state => ({
+      stemSeparationStatus: {
+        ...state.stemSeparationStatus,
+        [songId]: status,
+      },
+    }));
   },
   getStemStatus: (songId: number) => {
     return get().stemSeparationStatus[songId] ?? null;

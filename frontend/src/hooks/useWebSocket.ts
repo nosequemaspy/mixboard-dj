@@ -81,6 +81,9 @@ export function useWebSocket() {
       const songId = data?.song_id;
       if (!songId) return;
 
+      // Immediately resolve the stem status in libraryStore (stops polling)
+      useLibraryStore.getState().resolveStemStatus(songId, 'ready');
+
       const { deckA, deckB, updateSongInDeck } = useDeckStore.getState();
       const engine = getAudioEngine();
 
@@ -99,11 +102,17 @@ export function useWebSocket() {
       }
     });
 
+    // Auto-refresh when songs are updated (after edits complete)
+    const unsub5 = wsClient.on('song_updated', () => {
+      fetchSongs();
+    });
+
     return () => {
       unsub1();
       unsub2();
       unsub3();
       unsub4();
+      unsub5();
       unsubReconnect();
       wsClient.disconnect();
     };

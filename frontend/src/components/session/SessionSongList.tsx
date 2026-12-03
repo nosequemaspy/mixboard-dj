@@ -175,7 +175,11 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
     onTagSelect?.(item.id);
     if (playerActive && onPlayItem) {
       onPlayItem(item);
-    } else if (!playerActive && onDeckPick) {
+    }
+  };
+
+  const handleRowDoubleClick = () => {
+    if (!playerActive && onDeckPick) {
       onDeckPick(item);
     }
   };
@@ -209,6 +213,7 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
       )}
     <div
       onClick={handleRowClick}
+      onDoubleClick={handleRowDoubleClick}
       className={`flex items-center gap-2 px-3 py-1.5 border-b border-border/30 group/row transition-colors cursor-pointer relative ${
         isCurrent ? 'bg-accent/10 border-l-2 border-l-accent' :
         isSelected ? 'bg-accent/15 border-l-2 border-l-accent' :
