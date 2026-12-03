@@ -150,6 +150,95 @@ def cut_sections(db: Session, song_id: int, name: str, sections: list[dict]) -> 
     return song
 
 
+def process_song_for_export(
+    file_path: Path,
+    start_time: float | None,
+    end_time: float | None,
+    mute_sections: list[dict] | None,
+    instrumental_path: Path | None = None,
+) -> Path | None:
+    """Apply trim + mute for export, returning a temp file path. Returns None if no edits needed."""
+    has_trim = start_time is not None or end_time is not None
+    has_mute = bool(mute_sections) and instrumental_path is not None
+
+    if not has_trim and not has_mute:
+        return None
+
+    total_duration = get_duration_ffprobe(file_path)
+    actual_start = start_time or 0.0
+    actual_end = end_time or total_duration
+
+    if not has_mute:
+        # Simple trim only
+        fd, tmp_output = tempfile.mkstemp(suffix=".mp3")
+        os.close(fd)
+        try:
+            run_ffmpeg([
+                "ffmpeg", "-y",
+                "-i", str(file_path),
+                "-ss", str(actual_start),
+                "-to", str(actual_end),
+                "-c:a", "libmp3lame", "-b:a", "320k",
+                tmp_output,
+            ])
+            return Path(tmp_output)
+        except Exception:
+            if os.path.exists(tmp_output):
+                os.unlink(tmp_output)
+            raise
+
+    # Has mute sections (possibly with trim too)
+    # Adjust mute section times relative to the trim window
+    sorted_sections = sorted(mute_sections, key=lambda s: s["start"])
+    segments = []
+    cursor = actual_start
+    for s in sorted_sections:
+        sec_start = max(cursor, s["start"])
+        sec_end = min(s["end"], actual_end)
+        if sec_start >= actual_end:
+            break
+        if sec_end <= sec_start:
+            continue
+        if sec_start > cursor:
+            # Original audio segment
+            segments.append((0, cursor, sec_start))
+        # Instrumental (muted) segment
+        segments.append((1, sec_start, sec_end))
+        cursor = max(cursor, sec_end)
+    if cursor < actual_end:
+        segments.append((0, cursor, actual_end))
+
+    if not segments:
+        return None
+
+    filter_parts = []
+    for i, (input_idx, seg_start, seg_end) in enumerate(segments):
+        filter_parts.append(
+            f"[{input_idx}:a]atrim=start={seg_start}:end={seg_end},asetpts=PTS-STARTPTS[s{i}]"
+        )
+    concat_inputs = "".join(f"[s{i}]" for i in range(len(segments)))
+    filter_parts.append(f"{concat_inputs}concat=n={len(segments)}:v=0:a=1[out]")
+    filter_complex = ";".join(filter_parts)
+
+    fd, tmp_output = tempfile.mkstemp(suffix=".mp3")
+    os.close(fd)
+    try:
+        run_ffmpeg([
+            "ffmpeg", "-y",
+            "-i", str(file_path),
+            "-i", str(instrumental_path),
+            "-filter_complex", filter_complex,
+            "-map", "[out]",
+            "-c:a", "libmp3lame", "-b:a", "320k",
+            tmp_output,
+        ])
+        return Path(tmp_output)
+    except Exception:
+        if os.path.exists(tmp_output):
+            os.unlink(tmp_output)
+        raise
+
+
 def vocal_mute_sections(db: Session, song_id: int, name: str, sections: list[dict]) -> Song:
     song = db.query(Song).filter(Song.id == song_id).first()
     if not song:

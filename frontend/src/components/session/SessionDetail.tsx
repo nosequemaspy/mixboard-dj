@@ -160,6 +160,9 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
   const [noteText, setNoteText] = useState('');
   const [noteSending, setNoteSending] = useState(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [downloadOpen, setDownloadOpen] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const downloadRef = useRef<HTMLDivElement>(null);
 
   const playerActive = usePlayerStore(s => s.sessionPlayerActive);
   const restrictedMode = usePlayerStore(s => s.restrictedMode);
@@ -196,6 +199,31 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
       }
     }
   }, [playerActive, session]);
+
+  // Close download dropdown on outside click
+  useEffect(() => {
+    if (!downloadOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (downloadRef.current && !downloadRef.current.contains(e.target as Node)) {
+        setDownloadOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [downloadOpen]);
+
+  const handleExportSession = async (folderIds?: number[]) => {
+    if (downloading) return;
+    setDownloadOpen(false);
+    setDownloading(true);
+    try {
+      await api.exportSession(session.id, folderIds);
+    } catch {
+      // ignore
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const shareUrl = `${window.location.origin}/s/${session.share_code}`;
   const pendingCount = session.suggestions.filter(s => s.status === 'pending').length;
@@ -365,6 +393,56 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
               {restrictedMode ? 'Restringido' : 'Editable'}
             </button>
           )}
+          {/* Download dropdown */}
+          <div className="relative" ref={downloadRef}>
+            <button
+              onClick={() => setDownloadOpen(o => !o)}
+              disabled={downloading}
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium min-h-[32px] bg-bg-tertiary text-text-muted hover:text-text-primary transition-colors disabled:opacity-50"
+              title="Descargar sesión"
+            >
+              {downloading ? (
+                <svg className="animate-spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="10" strokeDasharray="31.4 31.4" strokeLinecap="round" />
+                </svg>
+              ) : (
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+              )}
+              <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor"><path d="M7 10l5 5 5-5z" /></svg>
+            </button>
+            {downloadOpen && (
+              <div className="absolute right-0 top-full mt-1 z-50 min-w-[200px] bg-bg-primary border border-border rounded-lg shadow-lg py-1">
+                <button
+                  onClick={() => handleExportSession()}
+                  className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-tertiary transition-colors"
+                >
+                  Descargar sesión completa
+                </button>
+                {folders.length > 0 && (
+                  <>
+                    <div className="border-t border-border my-1" />
+                    {folders.map(f => (
+                      <button
+                        key={f.id}
+                        onClick={() => handleExportSession([f.id])}
+                        className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-tertiary transition-colors flex items-center gap-2"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                          style={{ backgroundColor: f.color }}
+                        />
+                        Descargar {f.name}
+                      </button>
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
           <Button size="sm" variant="ghost" onClick={copyLink}>
             {copied ? 'Copied!' : 'Copy Link'}
           </Button>

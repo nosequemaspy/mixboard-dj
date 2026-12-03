@@ -13,12 +13,18 @@ from database import get_db
 from models.song import Song
 from models.stem import Stem
 from models.edit import EditedSong
+from models.session import SessionItem, SessionFolder, Session as SessionModel
 from schemas.edit import EditRequest, EditedSongResponse
-from services.audio_edit import trim_audio, cut_sections, vocal_mute_sections
+from services.audio_edit import trim_audio, cut_sections, vocal_mute_sections, process_song_for_export, get_absolute_path
 
 
 class ExportRequest(BaseModel):
     song_ids: list[int]
+
+
+class ExportSessionRequest(BaseModel):
+    session_id: int
+    folder_ids: list[int] | None = None
 
 router = APIRouter(prefix="/api/audio", tags=["audio"])
 
@@ -204,3 +210,127 @@ def export_songs(data: ExportRequest, background_tasks: BackgroundTasks, db: Ses
 
     background_tasks.add_task(shutil.rmtree, tmp_dir, True)
     return FileResponse(zip_path, filename="songs.zip", media_type="application/zip")
+
+
+@router.post("/export-session")
+def export_session(data: ExportSessionRequest, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    import json as _json
+
+    session = db.query(SessionModel).filter(SessionModel.id == data.session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    items = (
+        db.query(SessionItem)
+        .filter(SessionItem.session_id == data.session_id, SessionItem.song_id.isnot(None), SessionItem.separator_text.is_(None))
+        .all()
+    )
+
+    # Filter by folder_ids if provided
+    if data.folder_ids:
+        folder_set = set(data.folder_ids)
+        filtered = []
+        for item in items:
+            try:
+                item_folders = _json.loads(item.folder_ids) if item.folder_ids else []
+            except (ValueError, TypeError):
+                item_folders = []
+            if folder_set.intersection(item_folders):
+                filtered.append(item)
+        items = filtered
+
+    if not items:
+        raise HTTPException(status_code=404, detail="No songs found in session")
+
+    # Preload songs
+    song_ids = [item.song_id for item in items]
+    songs_map = {s.id: s for s in db.query(Song).filter(Song.id.in_(song_ids)).all()}
+
+    # Look up instrumental stems for songs that have mute_sections
+    stem_map: dict[int, Path | None] = {}
+
+    tmp_dir = tempfile.mkdtemp()
+    temp_files: list[str] = []
+
+    # Build zip filename
+    zip_name = session.name or "session"
+    if data.folder_ids and len(data.folder_ids) == 1:
+        folder = db.query(SessionFolder).filter(SessionFolder.id == data.folder_ids[0]).first()
+        if folder:
+            zip_name = f"{session.name} - {folder.name}"
+    # Sanitize
+    zip_name = "".join(c for c in zip_name if c not in '<>:"/\\|?*')
+    zip_path = Path(tmp_dir) / f"{zip_name}.zip"
+
+    try:
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+            seen_names: dict[str, int] = {}
+            for item in items:
+                song = songs_map.get(item.song_id)
+                if not song:
+                    continue
+                file_path = resolve_path(song.file_path)
+                if not file_path.exists():
+                    continue
+
+                # Parse mute_sections
+                mute_sections = None
+                if item.mute_sections:
+                    try:
+                        mute_sections = _json.loads(item.mute_sections)
+                    except (ValueError, TypeError):
+                        mute_sections = None
+
+                # Get instrumental stem path if needed
+                instrumental_path = None
+                if mute_sections:
+                    if song.id not in stem_map:
+                        stem = db.query(Stem).filter(
+                            Stem.song_id == song.id, Stem.stem_type == "instrumental"
+                        ).first()
+                        stem_map[song.id] = get_absolute_path(stem.file_path) if stem else None
+                    instrumental_path = stem_map[song.id]
+
+                # Process with trim + mute
+                processed = process_song_for_export(
+                    file_path,
+                    item.start_time,
+                    item.end_time,
+                    mute_sections,
+                    instrumental_path,
+                )
+
+                source_path = processed or file_path
+                if processed:
+                    temp_files.append(str(processed))
+
+                arcname = f"{song.artist} - {song.title}.mp3"
+                # Deduplicate names
+                if arcname in seen_names:
+                    seen_names[arcname] += 1
+                    base = f"{song.artist} - {song.title}"
+                    arcname = f"{base} ({seen_names[arcname]}).mp3"
+                else:
+                    seen_names[arcname] = 1
+
+                zf.write(source_path, arcname)
+    except Exception as e:
+        # Clean up temp files
+        for tf in temp_files:
+            try:
+                Path(tf).unlink(missing_ok=True)
+            except OSError:
+                pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise HTTPException(status_code=500, detail=f"Error creating zip: {str(e)}")
+
+    def cleanup():
+        for tf in temp_files:
+            try:
+                Path(tf).unlink(missing_ok=True)
+            except OSError:
+                pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    background_tasks.add_task(cleanup)
+    return FileResponse(zip_path, filename=f"{zip_name}.zip", media_type="application/zip")

@@ -90,6 +90,32 @@ export const api = {
     a.remove();
     URL.revokeObjectURL(url);
   },
+  exportSession: async (sessionId: number, folderIds?: number[]) => {
+    const res = await fetch(`${API_BASE}/audio/export-session`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, folder_ids: folderIds }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(err.detail || 'Export failed');
+    }
+    const disposition = res.headers.get('content-disposition');
+    let filename = 'session.zip';
+    if (disposition) {
+      const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';\n]+)/i);
+      if (match) filename = decodeURIComponent(match[1]);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 
   // Settings
   getSettings: () => request<any>('/settings'),
