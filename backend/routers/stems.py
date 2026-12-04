@@ -39,7 +39,7 @@ def cancel_separation(song_id: int, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Song not found")
 
     # Reset song status
-    song.stems_status = None
+    song.stems_status = ""
     # Mark any active tasks for this song as failed
     active_tasks = db.query(BackgroundTask).filter(
         BackgroundTask.related_song_id == song_id,
