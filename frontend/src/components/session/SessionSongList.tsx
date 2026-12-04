@@ -189,11 +189,7 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
     onTagSelect?.(item.id);
     if (playerActive && onPlayItem) {
       onPlayItem(item);
-    }
-  };
-
-  const handleRowDoubleClick = () => {
-    if (!playerActive && onDeckPick) {
+    } else if (!playerActive && onDeckPick) {
       onDeckPick(item);
     }
   };
@@ -227,7 +223,6 @@ function SortableItem({ item, sessionId, password, onUpdate, isNext, folders, ac
       )}
     <div
       onClick={handleRowClick}
-      onDoubleClick={handleRowDoubleClick}
       className={`flex items-center gap-2 px-3 py-1.5 border-b border-border/30 group/row transition-colors cursor-pointer relative ${
         isCurrent ? 'bg-accent/10 border-l-2 border-l-accent' :
         isSelected ? 'bg-accent/15 border-l-2 border-l-accent' :
@@ -756,8 +751,8 @@ export function SessionSongList({
           </span>
           <div className="flex-1" />
           <button
-            onClick={onResetPlayed}
-            className="text-[10px] px-2 py-1 rounded bg-success/20 text-success hover:bg-success/30 transition-colors font-medium"
+            onClick={e => { e.stopPropagation(); e.preventDefault(); onResetPlayed(); }}
+            className="text-[10px] px-2.5 py-1.5 rounded bg-success/20 text-success hover:bg-success/30 active:bg-success/40 transition-colors font-medium"
           >
             Reactivar todas
           </button>
