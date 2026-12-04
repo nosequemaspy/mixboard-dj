@@ -999,10 +999,14 @@ export function SessionSongEditor() {
         ) : separatingStems ? (
           <span className="hidden sm:inline-flex items-center gap-1.5 shrink-0">
             <span className="relative w-16 h-1.5 bg-warning/20 rounded-full overflow-hidden">
-              <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
-                style={{ width: `${stemProgress}%` }} />
+              {stemProgress > 0 ? (
+                <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
+                  style={{ width: `${stemProgress}%` }} />
+              ) : (
+                <span className="absolute inset-y-0 w-8 bg-warning/60 rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
+              )}
             </span>
-            <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress}%</span>
+            <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress > 0 ? `${stemProgress}%` : '...'}</span>
           </span>
         ) : (
           <button onClick={handleSeparateStems}
@@ -1071,12 +1075,14 @@ export function SessionSongEditor() {
           <span className="text-[11px] text-warning font-medium flex-1">
             Separando stems{stemProgress > 0 ? ` (${stemProgress}%)` : '...'} — El mute estara disponible cuando termine.
           </span>
-          {stemProgress > 0 && (
-            <div className="relative w-24 h-1.5 bg-warning/20 rounded-full overflow-hidden shrink-0">
+          <div className="relative w-24 h-1.5 bg-warning/20 rounded-full overflow-hidden shrink-0">
+            {stemProgress > 0 ? (
               <div className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
                 style={{ width: `${stemProgress}%` }} />
-            </div>
-          )}
+            ) : (
+              <div className="absolute inset-y-0 w-8 bg-warning/60 rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
+            )}
+          </div>
         </div>
       )}
 

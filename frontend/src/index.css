@@ -75,6 +75,11 @@ body {
   }
 }
 
+@keyframes indeterminate {
+  0% { left: -30%; }
+  100% { left: 100%; }
+}
+
 input[type="range"] {
   -webkit-appearance: none;
   appearance: none;

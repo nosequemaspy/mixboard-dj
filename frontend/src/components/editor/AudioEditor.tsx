@@ -777,10 +777,14 @@ export function AudioEditor() {
             ) : separatingStems || stemsStatus === 'processing' ? (
               <span className="inline-flex items-center gap-1.5">
                 <span className="relative w-16 h-1.5 bg-warning/20 rounded-full overflow-hidden">
-                  <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
-                    style={{ width: `${stemProgress}%` }} />
+                  {stemProgress > 0 ? (
+                    <span className="absolute inset-y-0 left-0 bg-warning rounded-full transition-all duration-500"
+                      style={{ width: `${stemProgress}%` }} />
+                  ) : (
+                    <span className="absolute inset-y-0 w-8 bg-warning/60 rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
+                  )}
                 </span>
-                <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress}%</span>
+                <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress > 0 ? `${stemProgress}%` : '...'}</span>
               </span>
             ) : (
               <button

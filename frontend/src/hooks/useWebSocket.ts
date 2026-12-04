@@ -8,7 +8,7 @@ import { getAudioEngine } from './useAudioEngine';
 
 function pollActiveTasks() {
   const { tasks, updateTask, removeTask } = useMixerStore.getState();
-  const fetchSongs = useLibraryStore.getState().fetchSongs;
+  const { fetchSongs, updateStemProgress } = useLibraryStore.getState();
   const activeTasks = Array.from(tasks.values()).filter(
     t => t.status === 'running' || t.status === 'pending'
   );
@@ -22,10 +22,28 @@ function pollActiveTasks() {
       const server = serverMap.get(local.task_id);
       if (server) {
         updateTask(server);
+        // Also pipe stem progress to libraryStore
+        if (server.song_id && typeof server.progress === 'number') {
+          updateStemProgress(server.song_id, server.progress);
+        }
       } else {
         // Server no longer has this task → it completed or failed
         removeTask(local.task_id);
         fetchSongs();
+      }
+    }
+  }).catch(() => {});
+}
+
+/** Check for active server tasks and seed local tracking (e.g. after page refresh) */
+function seedActiveTasks() {
+  api.getActiveTasks().then(serverTasks => {
+    const { updateTask } = useMixerStore.getState();
+    const { updateStemProgress } = useLibraryStore.getState();
+    for (const task of serverTasks) {
+      updateTask(task);
+      if (task.song_id && typeof task.progress === 'number') {
+        updateStemProgress(task.song_id, task.progress);
       }
     }
   }).catch(() => {});
@@ -51,6 +69,9 @@ export function useWebSocket() {
   useEffect(() => {
     wsClient.connect();
 
+    // On initial connect, seed active tasks to pick up any in-flight separations
+    seedActiveTasks();
+
     const unsub1 = wsClient.on('task_progress', (data) => {
       updateTask(data);
       // Update stem separation progress if this task is for a song
@@ -71,9 +92,10 @@ export function useWebSocket() {
       }
     });
 
-    // On WS reconnect, poll immediately to catch up
+    // On WS reconnect, poll immediately to catch up and seed any new tasks
     const unsubReconnect = wsClient.on('_reconnect', () => {
       pollActiveTasks();
+      seedActiveTasks();
     });
 
     const unsub3 = wsClient.on('song_added', () => {
