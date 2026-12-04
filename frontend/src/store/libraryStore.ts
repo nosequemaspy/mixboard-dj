@@ -21,6 +21,7 @@ interface LibraryStore {
   removeSong: (id: number) => void;
   startStemSeparation: (songId: number) => void;
   updateStemProgress: (songId: number, progress: number) => void;
+  cancelStemSeparation: (songId: number) => Promise<void>;
   resolveStemStatus: (songId: number, status: 'ready' | 'error') => void;
   getStemStatus: (songId: number) => 'processing' | 'ready' | 'error' | null;
 }
@@ -104,6 +105,27 @@ export const useLibraryStore = create<LibraryStore>((set, get) => ({
         }
       }
     }, 300000);
+  },
+  cancelStemSeparation: async (songId: number) => {
+    try {
+      await api.cancelStemSeparation(songId);
+    } catch { /* ignore */ }
+    // Clear polling
+    if (stemPollingIntervals[songId]) {
+      clearInterval(stemPollingIntervals[songId]);
+      delete stemPollingIntervals[songId];
+    }
+    // Clear local state
+    set(state => {
+      const { [songId]: _s, ...restStatus } = state.stemSeparationStatus;
+      const { [songId]: _p, ...restProgress } = state.stemSeparationProgress;
+      return {
+        stemSeparationStatus: restStatus,
+        stemSeparationProgress: restProgress,
+      };
+    });
+    // Refresh songs to get updated stems_status
+    await get().fetchSongs();
   },
   updateStemProgress: (songId: number, progress: number) => {
     set(state => ({

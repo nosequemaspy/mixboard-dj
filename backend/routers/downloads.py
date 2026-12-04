@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models.task import BackgroundTask
+from models.song import Song
 from schemas.download import DownloadRequest, DownloadPreview
 from services.download_service import get_video_info, download_from_youtube
 
@@ -40,6 +41,11 @@ async def get_active_tasks(db: Session = Depends(get_db)):
     for t in stale:
         t.status = "failed"
         t.error_message = "Timed out"
+        # Also reset the song's stems_status so it doesn't stay stuck on "processing"
+        if t.related_song_id and t.task_type == "vocal_separation":
+            song = db.query(Song).filter(Song.id == t.related_song_id).first()
+            if song and song.stems_status == "processing":
+                song.stems_status = "error"
     if stale:
         db.commit()
 

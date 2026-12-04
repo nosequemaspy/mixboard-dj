@@ -120,6 +120,7 @@ export function AudioEditor() {
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
   const startStemSeparation = useLibraryStore(s => s.startStemSeparation);
+  const cancelStemSeparation = useLibraryStore(s => s.cancelStemSeparation);
   const stemSeparationStatus = useLibraryStore(s => s.stemSeparationStatus);
   const stemSeparationProgress = useLibraryStore(s => s.stemSeparationProgress);
   const separatingStems = selectedSong ? (stemSeparationStatus[selectedSong.id] === 'processing' || selectedSong.stems_status === 'processing') : false;
@@ -619,6 +620,11 @@ export function AudioEditor() {
     } catch { /* ignore */ }
   };
 
+  const handleCancelStems = async () => {
+    if (!selectedSong) return;
+    await cancelStemSeparation(selectedSong.id);
+  };
+
   const handleSave = async () => {
     if (!selectedSong || !editName.trim() || !hasModifications) return;
     const delClips = clips.filter(c => c.status === 'delete');
@@ -785,6 +791,9 @@ export function AudioEditor() {
                   )}
                 </span>
                 <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress > 0 ? `${stemProgress}%` : '...'}</span>
+                <button onClick={handleCancelStems} className="text-warning/60 hover:text-warning p-0.5 transition-colors" title="Cancelar">
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+                </button>
               </span>
             ) : (
               <button

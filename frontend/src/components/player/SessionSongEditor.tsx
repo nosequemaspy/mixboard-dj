@@ -170,6 +170,7 @@ export function SessionSongEditor() {
   const [showStemPrompt, setShowStemPrompt] = useState(false);
   // Stems
   const startStemSeparation = useLibraryStore(s => s.startStemSeparation);
+  const cancelStemSeparation = useLibraryStore(s => s.cancelStemSeparation);
   const stemSeparationStatus = useLibraryStore(s => s.stemSeparationStatus);
   const stemSeparationProgress = useLibraryStore(s => s.stemSeparationProgress);
   const separatingStems = song ? (stemSeparationStatus[song.id] === 'processing' || song.stems_status === 'processing') : false;
@@ -809,6 +810,11 @@ export function SessionSongEditor() {
     try { await api.separateStems(song.id); startStemSeparation(song.id); } catch {}
   };
 
+  const handleCancelStems = async () => {
+    if (!song) return;
+    await cancelStemSeparation(song.id);
+  };
+
   const handleSave = async () => {
     if (!currentItem || !song) return;
     setSaving(true);
@@ -1007,6 +1013,9 @@ export function SessionSongEditor() {
               )}
             </span>
             <span className="text-[9px] text-warning font-bold tabular-nums">{stemProgress > 0 ? `${stemProgress}%` : '...'}</span>
+            <button onClick={handleCancelStems} className="text-warning/60 hover:text-warning p-0.5 transition-colors" title="Cancelar">
+              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            </button>
           </span>
         ) : (
           <button onClick={handleSeparateStems}
@@ -1083,6 +1092,11 @@ export function SessionSongEditor() {
               <div className="absolute inset-y-0 w-8 bg-warning/60 rounded-full animate-[indeterminate_1.5s_ease-in-out_infinite]" />
             )}
           </div>
+          <button onClick={handleCancelStems}
+            className="text-warning/60 hover:text-warning transition-colors shrink-0 p-0.5" title="Cancelar separacion"
+          >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          </button>
         </div>
       )}
 

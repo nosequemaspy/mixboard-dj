@@ -53,6 +53,8 @@ export const api = {
   getStems: (songId: number) => request<any[]>(`/stems/${songId}`),
   separateStems: (songId: number) =>
     request<any>('/stems/separate', { method: 'POST', body: JSON.stringify({ song_id: songId }) }),
+  cancelStemSeparation: (songId: number) =>
+    request<any>(`/stems/cancel/${songId}`, { method: 'POST' }),
 
   // Downloads
   previewDownload: (url: string) =>
