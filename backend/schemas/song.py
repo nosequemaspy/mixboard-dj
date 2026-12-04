@@ -68,7 +68,7 @@ class SongBrief(BaseModel):
     file_format: str
     source_url: Optional[str]
     source_type: str
-    stems_status: str
+    stems_status: Optional[str] = ""
     cut_sections: Optional[str] = None
     created_at: datetime
     categories: list[CategoryInSong] = []
@@ -89,7 +89,7 @@ class SongResponse(BaseModel):
     file_format: str
     source_url: Optional[str]
     source_type: str
-    stems_status: str
+    stems_status: Optional[str] = ""
     waveform_peaks: Optional[str]
     cut_sections: Optional[str] = None
     created_at: datetime
