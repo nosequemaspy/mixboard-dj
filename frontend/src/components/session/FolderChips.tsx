@@ -7,6 +7,7 @@ interface TagSidebarProps {
   onFolderChange: (folderId: number | null) => void;
   totalItems: number;
   folderItemCounts: Record<number, number>;
+  folderDurations?: Record<number, number>;
   onCreate?: (name: string, color: string) => void;
   onDelete?: (folderId: number) => void;
   onRename?: (folderId: number, name: string, color: string) => void;
@@ -17,6 +18,15 @@ interface TagSidebarProps {
   onAssignTagAtPosition?: (itemId: number, folderId: number, position: 'start' | 'end') => void;
 }
 
+function formatDuration(seconds: number): string {
+  if (seconds <= 0) return '0:00';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
 const TAG_COLORS = ['#6366f1', '#f43f5e', '#10b981', '#f59e0b', '#3b82f6', '#8b5cf6', '#ec4899', '#14b8a6'];
 
 export function TagSidebar({
@@ -25,6 +35,7 @@ export function TagSidebar({
   onFolderChange,
   totalItems,
   folderItemCounts,
+  folderDurations,
   onCreate,
   onDelete,
   onRename,
@@ -229,7 +240,10 @@ export function TagSidebar({
           >
             <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: activeFolder === folder.id ? 'rgba(255,255,255,0.7)' : folder.color }} />
             {folder.name}
-            <span className={`text-[10px] ${activeFolder === folder.id ? 'text-white/60' : 'opacity-50'}`}>{folderItemCounts[folder.id] || 0}</span>
+            <span className={`text-[10px] ${activeFolder === folder.id ? 'text-white/60' : 'opacity-50'}`}>
+              {folderItemCounts[folder.id] || 0}
+              {folderDurations?.[folder.id] ? ` · ${formatDuration(folderDurations[folder.id])}` : ''}
+            </span>
           </button>
         ))}
         {renderTagPopup()}
@@ -316,8 +330,11 @@ export function TagSidebar({
                 }}
               />
               <span className="flex-1 truncate">{folder.name}</span>
-              <span className={`text-[10px] tabular-nums ${activeFolder === folder.id ? 'text-white/60' : 'opacity-50'}`}>
+              <span className={`text-[10px] tabular-nums text-right ${activeFolder === folder.id ? 'text-white/60' : 'opacity-50'}`}>
                 {folderItemCounts[folder.id] || 0}
+                {folderDurations?.[folder.id] ? (
+                  <span className="block text-[9px]">{formatDuration(folderDurations[folder.id])}</span>
+                ) : null}
               </span>
             </button>
           )

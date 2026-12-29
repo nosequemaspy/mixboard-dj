@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
-import type { SessionData } from '../../types';
+import type { SessionData, SessionItem } from '../../types';
 import { getEffectivePlaybackSettings } from '../../types';
 import { api } from '../../api/http';
 import { Button } from '../shared/Button';
@@ -289,6 +289,38 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
       }
     }
     return counts;
+  }, [session.items]);
+
+  // Calculate total playback duration per folder (accounting for edits and transitions)
+  const folderDurations = useMemo(() => {
+    const durations: Record<number, number> = {};
+    // Group items by folder, sorted by folder_position
+    const folderItems: Record<number, SessionItem[]> = {};
+    for (const item of session.items) {
+      if (!item.song || item.separator_text) continue;
+      for (const fid of (item.folder_ids ?? [])) {
+        if (!folderItems[fid]) folderItems[fid] = [];
+        folderItems[fid].push(item);
+      }
+    }
+    for (const [fid, items] of Object.entries(folderItems)) {
+      const sorted = items.sort((a, b) => (a.folder_position ?? 0) - (b.folder_position ?? 0));
+      let total = 0;
+      for (let i = 0; i < sorted.length; i++) {
+        const eff = getEffectivePlaybackSettings(sorted[i]);
+        const start = eff.start_time;
+        const end = eff.end_time ?? sorted[i].song.duration_seconds;
+        const speed = eff.playback_speed > 0 ? eff.playback_speed : 1;
+        const songDur = Math.max(0, (end - start) / speed);
+        total += songDur;
+        // Subtract transition overlap (songs play simultaneously during transition)
+        if (i < sorted.length - 1 && eff.transition_type !== 'cut') {
+          total -= eff.transition_duration / speed;
+        }
+      }
+      durations[Number(fid)] = Math.max(0, total);
+    }
+    return durations;
   }, [session.items]);
 
   const copyLink = () => {
@@ -666,6 +698,7 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
               onFolderChange={setActiveFolder}
               totalItems={session.items.length}
               folderItemCounts={folderItemCounts}
+              folderDurations={folderDurations}
               onCreate={handleCreateFolder}
               onDelete={handleDeleteFolder}
               onRename={handleRenameFolder}
