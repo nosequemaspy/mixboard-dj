@@ -370,6 +370,16 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
         .map(({ i }) => i);
       set({ shuffledOrder: fisherYatesShuffle(unplayedIndices) });
     }
+
+    // Auto-play first unplayed song when selecting a tag and nothing is playing
+    const afterState = get();
+    if (!afterState.isPlaying && tagId !== null) {
+      const filtered = afterState.getFilteredItems();
+      const firstUnplayed = filtered.find(i => !afterState.playedSongIds.has(i.song_id) && i.song) || filtered[0];
+      if (firstUnplayed) {
+        afterState.playItem(firstUnplayed);
+      }
+    }
   },
 
   markPlayed: (songId) => {

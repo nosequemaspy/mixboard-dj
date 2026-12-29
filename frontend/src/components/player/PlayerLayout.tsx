@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePlayerStore } from '../../store/playerStore';
 import { useSessionStore } from '../../store/sessionStore';
@@ -156,9 +156,11 @@ export function PlayerLayout() {
           {/* Editor panel at the top (editable mode + song selected) */}
           {!restrictedMode && currentItemId ? (
             <ErrorBoundary>
-              <div className="flex-shrink-0 max-h-[55vh] sm:max-h-none overflow-y-auto overflow-x-hidden overscroll-contain">
-                <SessionSongEditor />
-              </div>
+              <Suspense fallback={<div className="flex-shrink-0 border-b border-border"><NowPlaying /></div>}>
+                <div className="flex-shrink-0 max-h-[55vh] sm:max-h-none overflow-y-auto overflow-x-hidden overscroll-contain">
+                  <SessionSongEditor />
+                </div>
+              </Suspense>
             </ErrorBoundary>
           ) : (
             <div className="flex-shrink-0 border-b border-border">
