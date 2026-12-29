@@ -556,6 +556,9 @@ export function SessionSongList({
   const engine = getAudioEngine();
 
   const handlePlayItem = (item: SessionItem) => {
+    // Sync active tag to playerStore so getNextItem stays within the tag
+    usePlayerStore.getState().setActiveTag(activeFolder);
+
     if (restrictedMode) {
       setConfirmAction({
         title: 'Reproducir cancion',

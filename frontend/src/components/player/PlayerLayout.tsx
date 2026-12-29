@@ -13,6 +13,7 @@ import { PlayerPlaylist } from './PlayerPlaylist';
 import { SessionSongEditor } from './SessionSongEditor';
 import { OfflineDownloadBar } from './OfflineDownloadBar';
 import { InstallPrompt } from '../shared/InstallPrompt';
+import { ErrorBoundary } from '../shared/ErrorBoundary';
 
 export function PlayerLayout() {
   const navigate = useNavigate();
@@ -154,9 +155,11 @@ export function PlayerLayout() {
         <>
           {/* Editor panel at the top (editable mode + song selected) */}
           {!restrictedMode && currentItemId ? (
-            <div className="flex-shrink-0 max-h-[55vh] sm:max-h-none overflow-y-auto overflow-x-hidden overscroll-contain">
-              <SessionSongEditor />
-            </div>
+            <ErrorBoundary>
+              <div className="flex-shrink-0 max-h-[55vh] sm:max-h-none overflow-y-auto overflow-x-hidden overscroll-contain">
+                <SessionSongEditor />
+              </div>
+            </ErrorBoundary>
           ) : (
             <div className="flex-shrink-0 border-b border-border">
               <NowPlaying />
@@ -185,7 +188,9 @@ export function PlayerLayout() {
           </div>
 
           {/* Playlist (always visible, scrollable) */}
-          <PlayerPlaylist />
+          <ErrorBoundary>
+            <PlayerPlaylist />
+          </ErrorBoundary>
         </>
       ) : (
         <div className="flex-1 flex items-center justify-center">

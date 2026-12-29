@@ -641,11 +641,25 @@ def assign_item_folder(
             current_ids.remove(folder_id)
         else:
             current_ids.append(folder_id)
-            # Set folder_position to end of folder
-            count = sum(1 for i in db.query(SessionItem).filter(
+            # Insert at position based on session order (bisect by item.position)
+            all_items = db.query(SessionItem).filter(
                 SessionItem.session_id == session_id
-            ).all() if folder_id in (json.loads(i.folder_ids) if i.folder_ids else []))
-            item.folder_position = count
+            ).all()
+            folder_items = sorted(
+                [i for i in all_items if i.id != item.id and folder_id in (json.loads(i.folder_ids) if i.folder_ids else [])],
+                key=lambda i: i.folder_position if i.folder_position is not None else 0
+            )
+            # Find insertion point: where item.position fits among existing folder items' session positions
+            insert_at = len(folder_items)
+            for idx, fi in enumerate(folder_items):
+                if item.position < fi.position:
+                    insert_at = idx
+                    break
+            # Shift folder_positions of items after insertion point
+            for fi in folder_items[insert_at:]:
+                if fi.folder_position is not None:
+                    fi.folder_position = fi.folder_position + 1
+            item.folder_position = insert_at
     else:
         # Clear all folders
         current_ids = []

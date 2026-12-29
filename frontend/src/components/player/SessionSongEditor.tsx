@@ -163,6 +163,7 @@ export function SessionSongEditor() {
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [clipHistory, setClipHistory] = useState<Clip[][]>([]);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
   const [showMobileControls, setShowMobileControls] = useState(false);
   const [muteStartMark, setMuteStartMark] = useState<number | null>(null);
@@ -916,7 +917,8 @@ export function SessionSongEditor() {
       setRetryKey(k => k + 1);
     } catch (err: any) {
       console.error('Failed to save:', err);
-      alert(err.message || 'Error al guardar');
+      setSaveError(err.message || 'Error al guardar');
+      setTimeout(() => setSaveError(null), 8000);
     } finally {
       setSaving(false);
     }
@@ -1095,6 +1097,16 @@ export function SessionSongEditor() {
           <button onClick={handleCancelStems}
             className="text-warning/60 hover:text-warning transition-colors shrink-0 p-0.5" title="Cancelar separacion"
           >
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+          </button>
+        </div>
+      )}
+
+      {/* Save error inline */}
+      {saveError && (
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-danger/10 border-b border-danger/20">
+          <span className="text-[11px] text-danger flex-1">{saveError}</span>
+          <button onClick={() => setSaveError(null)} className="text-danger/60 hover:text-danger transition-colors p-0.5">
             <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
         </div>

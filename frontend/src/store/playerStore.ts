@@ -108,7 +108,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   isTransitioning: false,
   nextTransitionSongTitle: null,
   sessionPlayerActive: false,
-  restrictedMode: true,
+  restrictedMode: localStorage.getItem('mixboard_restricted') !== 'false',
 
   setIsLoadingSong: (loading) => set({ isLoadingSong: loading }),
 
@@ -121,7 +121,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   toggleRestrictedMode: () => {
-    set(state => ({ restrictedMode: !state.restrictedMode }));
+    set(state => {
+      const next = !state.restrictedMode;
+      localStorage.setItem('mixboard_restricted', String(next));
+      return { restrictedMode: next };
+    });
   },
 
   loadSession: (sessionId) => {
@@ -195,6 +199,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       currentTime: 0,
       duration: item.song.duration_seconds,
       queueResumeItemId: null,
+      sessionPlayerActive: true,
     });
   },
 

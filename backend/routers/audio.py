@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from config import SONGS_DIR, STEMS_DIR, EDITS_DIR
-from database import get_db
+from database import get_db, SessionLocal
 from websocket.manager import ws_manager
 from models.song import Song
 from models.stem import Stem
@@ -153,17 +153,28 @@ def list_edits(song_id: int, db: Session = Depends(get_db)):
     return edits
 
 
-@router.post("/edit")
-async def create_edit(data: EditRequest, db: Session = Depends(get_db)):
+def _run_edit_in_own_session(edit_type: str, song_id: int, name: str, params: dict):
+    """Run audio edit with its own DB session (safe for background threads)."""
+    db = SessionLocal()
     try:
-        if data.edit_type == "trim":
-            await asyncio.to_thread(trim_audio, db, data.song_id, data.name, data.params["start_seconds"], data.params["end_seconds"])
-        elif data.edit_type == "cut_section":
-            await asyncio.to_thread(cut_sections, db, data.song_id, data.name, data.params["sections"])
-        elif data.edit_type == "vocal_mute_section":
-            await asyncio.to_thread(vocal_mute_sections, db, data.song_id, data.name, data.params["sections"])
+        if edit_type == "trim":
+            trim_audio(db, song_id, name, params["start_seconds"], params["end_seconds"])
+        elif edit_type == "cut_section":
+            cut_sections(db, song_id, name, params["sections"])
+        elif edit_type == "vocal_mute_section":
+            vocal_mute_sections(db, song_id, name, params["sections"])
         else:
+            raise ValueError(f"Unknown edit type: {edit_type}")
+    finally:
+        db.close()
+
+
+@router.post("/edit")
+async def create_edit(data: EditRequest):
+    try:
+        if data.edit_type not in ("trim", "cut_section", "vocal_mute_section"):
             raise HTTPException(status_code=400, detail=f"Unknown edit type: {data.edit_type}")
+        await asyncio.to_thread(_run_edit_in_own_session, data.edit_type, data.song_id, data.name, data.params)
         await ws_manager.broadcast("song_updated", {"song_id": data.song_id})
         return {"ok": True}
     except HTTPException:

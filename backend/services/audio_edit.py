@@ -35,7 +35,7 @@ def get_duration_ffprobe(file_path: Path) -> float:
     """Get audio duration in seconds using ffprobe (no memory usage)."""
     result = subprocess.run(
         ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(file_path)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:
         raise ValueError(f"ffprobe failed: {result.stderr}")
@@ -45,7 +45,10 @@ def get_duration_ffprobe(file_path: Path) -> float:
 
 def run_ffmpeg(cmd: list[str]):
     """Run an ffmpeg command and raise on failure."""
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    # Insert -nostdin after 'ffmpeg' to prevent stdin blocking
+    if cmd and cmd[0] == "ffmpeg" and "-nostdin" not in cmd:
+        cmd = [cmd[0], "-nostdin"] + cmd[1:]
+    result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     if result.returncode != 0:
         raise ValueError(f"ffmpeg failed: {result.stderr[:500]}")
 

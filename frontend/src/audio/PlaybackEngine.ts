@@ -126,7 +126,8 @@ export class PlaybackEngine {
         }
 
         const effectiveEnd = config.endTime ?? this.currentDuration;
-        const transitionPoint = effectiveEnd - config.transitionDuration;
+        const transDur = config.transitionType === 'cut' ? 0 : config.transitionDuration;
+        const transitionPoint = effectiveEnd - transDur;
 
         if (effectiveEnd > 0 && time >= transitionPoint && time < effectiveEnd && !this.pendingLoad && !this.editorCutSections) {
           this.beginTransition();
@@ -441,9 +442,12 @@ export class PlaybackEngine {
     }
 
     this.isTransitioning = true;
-    // Transition indicator was already set by the subscription before playSong was called
+    // Update currentItem immediately so the UI shows the new title during crossfade
+    this.currentItem = item;
+    this.currentConfig = config;
+    this.currentDuration = this.preloadedDuration;
 
-    const durationMs = config.transitionDuration * 1000;
+    const durationMs = 400; // Fixed fast crossfade for manual skips
     const startTimestamp = performance.now();
 
     const animate = (now: number) => {
@@ -451,23 +455,8 @@ export class PlaybackEngine {
       const elapsed = now - startTimestamp;
       const progress = Math.min(elapsed / durationMs, 1);
 
-      let eased: number;
-      switch (config.transitionType) {
-        case 'sharp':
-          eased = progress < 0.5
-            ? 2 * progress * progress
-            : 1 - Math.pow(-2 * progress + 2, 2) / 2;
-          break;
-        case 'linear':
-          eased = progress;
-          break;
-        case 'smooth':
-        default: {
-          const x = 2 * progress - 1;
-          eased = 0.5 + 0.5 * x * Math.abs(x);
-          break;
-        }
-      }
+      // Linear easing for fast skip crossfade
+      const eased = progress;
 
       this.engine.setTransitionGain(this.activeDeck, 1 - eased);
       this.engine.setTransitionGain(this.preloadDeck, eased);
@@ -476,9 +465,6 @@ export class PlaybackEngine {
         this.crossfadeAnimId = requestAnimationFrame(animate);
       } else {
         this.engine.stop(this.activeDeck);
-        this.currentItem = item;
-        this.currentConfig = config;
-        this.currentDuration = this.preloadedDuration;
         this.swapDecks();
         this.isTransitioning = false;
         this.crossfadeAnimId = null;

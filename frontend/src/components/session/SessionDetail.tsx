@@ -184,6 +184,19 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
     }
   }, [playerActive, currentItemId]);
 
+  // Sync playerStore.activeTagId → local activeFolder (e.g. when remote changes tag)
+  const playerActiveTagId = usePlayerStore(s => s.activeTagId);
+  useEffect(() => {
+    if (playerActive && playerActiveTagId !== activeFolder) {
+      setActiveFolder(playerActiveTagId);
+    }
+  }, [playerActive, playerActiveTagId]);
+
+  // Reset activeFolder when session changes
+  useEffect(() => {
+    setActiveFolder(null);
+  }, [session.id]);
+
   const selectedItem = useMemo(() => {
     if (!selectedItemId) return null;
     const item = session.items.find(i => i.id === selectedItemId);
