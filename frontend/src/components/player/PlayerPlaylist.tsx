@@ -335,8 +335,6 @@ export function PlayerPlaylist() {
   const [newTagName, setNewTagName] = useState('');
   const [newTagColor, setNewTagColor] = useState(TAG_COLORS[0]);
   const tagInputRef = useRef<HTMLInputElement>(null);
-  const [tagPopup, setTagPopup] = useState<{ folderId: number; rect: DOMRect } | null>(null);
-  const tagPopupRef = useRef<HTMLDivElement>(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [downloadMode, setDownloadMode] = useState(false);
   const [selectedForDownload, setSelectedForDownload] = useState<Set<number>>(new Set());
@@ -345,7 +343,7 @@ export function PlayerPlaylist() {
   const offlineMenuRef = useRef<HTMLDivElement>(null);
   const cachedSessions = useOfflineStore(s => s.cachedSessions);
   const activeDownload = useOfflineStore(s => s.activeDownload);
-  const cachedSongIds = useOfflineStore(s => s.getCachedSongIds());
+  const cachedSongIds = useOfflineStore(s => s.cachedSongIdsSet);
 
   useEffect(() => {
     if (creatingTag && tagInputRef.current) tagInputRef.current.focus();
@@ -356,15 +354,6 @@ export function PlayerPlaylist() {
     setSelectedForDownload(new Set());
   }, [activeTagId]);
 
-  // Close tag popup on click outside
-  useEffect(() => {
-    if (!tagPopup) return;
-    const close = (e: MouseEvent) => {
-      if (tagPopupRef.current && !tagPopupRef.current.contains(e.target as Node)) setTagPopup(null);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [tagPopup]);
 
   // Close offline menu on click outside
   useEffect(() => {
@@ -461,20 +450,10 @@ export function PlayerPlaylist() {
     usePlayerStore.getState().setActiveTag(tagId);
   };
 
-  // Current item for tag popup
-  const currentItem = useMemo(() => {
-    if (!currentItemId) return null;
-    const item = filteredItems.find(i => i.id === currentItemId) ?? usePlayerStore.getState().sessionItems.find(i => i.id === currentItemId);
-    return item ?? null;
-  }, [currentItemId, filteredItems]);
 
-  const handleTagChipClick = (folderId: number, e: React.MouseEvent) => {
-    if (currentItem) {
-      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setTagPopup(prev => prev?.folderId === folderId ? null : { folderId, rect });
-    } else {
-      handleTagClick(folderId);
-    }
+  const handleTagChipClick = (folderId: number, _e: React.MouseEvent) => {
+    // Always navigate to the tag — assignment is done via Session Editor
+    handleTagClick(folderId);
   };
 
   const handlePlayItem = (item: SessionItem) => {
@@ -522,14 +501,6 @@ export function PlayerPlaylist() {
     if (!sessionId) return;
     try {
       await api.updateSessionItem(sessionId, itemId, { separator_text: text ?? '' }, getPassword());
-      await refreshSession();
-    } catch { /* ignore */ }
-  };
-
-  const handleAssignFolder = async (itemId: number, folderId: number | null) => {
-    if (!sessionId) return;
-    try {
-      await api.assignItemFolder(sessionId, itemId, folderId, getPassword());
       await refreshSession();
     } catch { /* ignore */ }
   };
@@ -714,7 +685,7 @@ export function PlayerPlaylist() {
       <div className="px-4 py-2 border-b border-border overflow-x-auto flex-shrink-0">
         <div className="flex gap-1.5 flex-nowrap items-center">
           <button
-            onClick={() => { handleTagClick(null); setTagPopup(null); }}
+            onClick={() => handleTagClick(null)}
             className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors min-h-[36px] ${
               activeTagId === null
                 ? 'bg-accent text-white'
@@ -731,7 +702,7 @@ export function PlayerPlaylist() {
                 activeTagId === folder.id
                   ? 'text-white'
                   : 'text-text-secondary hover:opacity-80'
-              } ${tagPopup?.folderId === folder.id ? 'ring-2 ring-white/40' : ''}`}
+              }`}
               style={{
                 backgroundColor: activeTagId === folder.id
                   ? folder.color
@@ -791,41 +762,6 @@ export function PlayerPlaylist() {
             </button>
           </div>
         )}
-        {/* Tag assign popup */}
-        {tagPopup && currentItem && (() => {
-          const folder = folders.find(f => f.id === tagPopup.folderId);
-          if (!folder) return null;
-          const isAssigned = (currentItem.folder_ids ?? []).includes(folder.id);
-          return (
-            <div
-              ref={tagPopupRef}
-              className="fixed z-50 bg-bg-secondary/95 backdrop-blur-sm border border-border/60 rounded-lg shadow-xl py-1 min-w-[200px]"
-              style={{ top: tagPopup.rect.bottom + 6, left: Math.min(tagPopup.rect.left, window.innerWidth - 220) }}
-            >
-              <button
-                onClick={async () => {
-                  await handleAssignFolder(currentItem.id, folder.id);
-                  setTagPopup(null);
-                }}
-                className="w-full text-left px-3 py-2 text-xs hover:bg-bg-hover transition-colors flex items-center gap-2"
-                style={{ color: folder.color }}
-              >
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: folder.color }} />
-                {isAssigned ? `Quitar de ${folder.name}` : `Agregar "${currentItem.song.title.slice(0, 20)}" a ${folder.name}`}
-              </button>
-              <div className="mx-2 my-0.5 border-t border-border/30" />
-              <button
-                onClick={() => { handleTagClick(folder.id); setTagPopup(null); }}
-                className="w-full text-left px-3 py-2 text-xs text-text-primary hover:bg-bg-hover transition-colors flex items-center gap-2"
-              >
-                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M2 3.5A1.5 1.5 0 013.5 2h2.879a1.5 1.5 0 011.06.44l.622.621a1.5 1.5 0 001.06.439H12.5A1.5 1.5 0 0114 5v7.5a1.5 1.5 0 01-1.5 1.5h-9A1.5 1.5 0 012 12.5v-9z"/>
-                </svg>
-                Ir a {folder.name}
-              </button>
-            </div>
-          );
-        })()}
       </div>
 
       {/* Search bar */}

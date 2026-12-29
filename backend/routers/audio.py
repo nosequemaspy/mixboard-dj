@@ -10,6 +10,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from config import SONGS_DIR, STEMS_DIR, EDITS_DIR
+
+# Limit concurrent audio streams to prevent OOM on 256MB instances
+_audio_stream_semaphore = asyncio.Semaphore(3)
 from database import get_db, SessionLocal
 from websocket.manager import ws_manager
 from models.song import Song
@@ -88,18 +91,36 @@ def range_file_response(file_path: Path, request: Request):
             },
         )
 
-    return FileResponse(file_path, media_type=content_type, headers={"Accept-Ranges": "bytes", "Cache-Control": "no-store"})
+    # Stream file in chunks to avoid loading entire file into memory (OOM prevention)
+    def iterfile():
+        with open(file_path, "rb") as f:
+            while chunk := f.read(8192):
+                yield chunk
+
+    return StreamingResponse(
+        iterfile(),
+        media_type=content_type,
+        headers={
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(file_size),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/stream/{song_id}")
-def stream_song(song_id: int, request: Request, db: Session = Depends(get_db)):
+async def stream_song(song_id: int, request: Request, db: Session = Depends(get_db)):
     song = db.query(Song).filter(Song.id == song_id).first()
     if not song:
         raise HTTPException(status_code=404, detail="Song not found")
     file_path = resolve_path(song.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return range_file_response(file_path, request)
+    await _audio_stream_semaphore.acquire()
+    response = range_file_response(file_path, request)
+    response.background = BackgroundTasks()
+    response.background.add_task(_audio_stream_semaphore.release)
+    return response
 
 
 @router.get("/download/{song_id}")
@@ -115,36 +136,48 @@ def download_song(song_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/stem/{stem_id}")
-def stream_stem(stem_id: int, request: Request, db: Session = Depends(get_db)):
+async def stream_stem(stem_id: int, request: Request, db: Session = Depends(get_db)):
     stem = db.query(Stem).filter(Stem.id == stem_id).first()
     if not stem:
         raise HTTPException(status_code=404, detail="Stem not found")
     file_path = resolve_path(stem.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return range_file_response(file_path, request)
+    await _audio_stream_semaphore.acquire()
+    response = range_file_response(file_path, request)
+    response.background = BackgroundTasks()
+    response.background.add_task(_audio_stream_semaphore.release)
+    return response
 
 
 @router.get("/stem-by-type/{song_id}/{stem_type}")
-def stream_stem_by_type(song_id: int, stem_type: str, request: Request, db: Session = Depends(get_db)):
+async def stream_stem_by_type(song_id: int, stem_type: str, request: Request, db: Session = Depends(get_db)):
     stem = db.query(Stem).filter(Stem.song_id == song_id, Stem.stem_type == stem_type).first()
     if not stem:
         raise HTTPException(status_code=404, detail="Stem not found")
     file_path = resolve_path(stem.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return range_file_response(file_path, request)
+    await _audio_stream_semaphore.acquire()
+    response = range_file_response(file_path, request)
+    response.background = BackgroundTasks()
+    response.background.add_task(_audio_stream_semaphore.release)
+    return response
 
 
 @router.get("/edit/{edit_id}")
-def stream_edit(edit_id: int, request: Request, db: Session = Depends(get_db)):
+async def stream_edit(edit_id: int, request: Request, db: Session = Depends(get_db)):
     edited = db.query(EditedSong).filter(EditedSong.id == edit_id).first()
     if not edited:
         raise HTTPException(status_code=404, detail="Edited song not found")
     file_path = resolve_path(edited.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    return range_file_response(file_path, request)
+    await _audio_stream_semaphore.acquire()
+    response = range_file_response(file_path, request)
+    response.background = BackgroundTasks()
+    response.background.add_task(_audio_stream_semaphore.release)
+    return response
 
 
 @router.get("/edits/{song_id}", response_model=list[EditedSongResponse])
@@ -174,7 +207,10 @@ async def create_edit(data: EditRequest):
     try:
         if data.edit_type not in ("trim", "cut_section", "vocal_mute_section"):
             raise HTTPException(status_code=400, detail=f"Unknown edit type: {data.edit_type}")
-        await asyncio.to_thread(_run_edit_in_own_session, data.edit_type, data.song_id, data.name, data.params)
+        await asyncio.wait_for(
+            asyncio.to_thread(_run_edit_in_own_session, data.edit_type, data.song_id, data.name, data.params),
+            timeout=180,
+        )
         await ws_manager.broadcast("song_updated", {"song_id": data.song_id})
         return {"ok": True}
     except HTTPException:

@@ -6,6 +6,7 @@ class WSClient {
   private reconnectTimer: number | null = null;
   private reconnectAttempts = 0;
   private maxReconnectDelay = 30000;
+  private pendingMessages: Array<{ event: string; data: any }> = [];
   clientId: string | null = null;
 
   connect() {
@@ -26,6 +27,12 @@ class WSClient {
     }
 
     this.ws.onopen = () => {
+      // Flush any messages that were sent before the connection opened
+      for (const msg of this.pendingMessages) {
+        this.ws!.send(JSON.stringify(msg));
+      }
+      this.pendingMessages = [];
+
       const wasReconnect = this.reconnectAttempts > 0;
       this.reconnectAttempts = 0;
       if (wasReconnect) {
@@ -67,6 +74,9 @@ class WSClient {
   send(event: string, data: any) {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ event, data }));
+    } else {
+      // Buffer message to send when connection opens
+      this.pendingMessages.push({ event, data });
     }
   }
 
@@ -88,6 +98,7 @@ class WSClient {
       this.reconnectTimer = null;
     }
     this.reconnectAttempts = 0;
+    this.pendingMessages = [];
     if (this.ws) {
       // Remove handlers before closing to prevent reconnect
       this.ws.onclose = null;

@@ -137,13 +137,16 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const playedIds = new Set(
         items.filter(i => i.is_played).map(i => i.song_id)
       );
+      // Preserve activeTagId if reloading the same session (e.g. navigating back to Player)
+      const currentState = get();
+      const preserveTag = currentState.sessionId === sessionId ? currentState.activeTagId : null;
       set({
         sessionId,
         sessionItems: items,
         folders,
         playedSongIds: playedIds,
         skippedSongIds: new Set(),
-        activeTagId: null,
+        activeTagId: preserveTag,
         queue: [],
         currentItemId: null,
         currentSongId: null,
@@ -216,7 +219,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
     // After queue is consumed, resume from where we were before the queue
     const resumeId = queueResumeItemId ?? currentItemId;
-    const currentIndex = filtered.findIndex(i => i.id === resumeId);
+    let currentIndex = filtered.findIndex(i => i.id === resumeId);
+    // If current item not found in filtered list (e.g. after resetAllPlayed + reshuffle), start from beginning
+    if (currentIndex === -1) currentIndex = 0;
 
     const isAvailable = (item: SessionItem) =>
       !playedSongIds.has(item.song_id) && !skippedSongIds.has(item.song_id);

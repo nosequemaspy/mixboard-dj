@@ -10,6 +10,7 @@ const SPEED_PRESETS = [0.75, 1.0, 1.25, 1.5];
 export function PlayerControls() {
   const isPlaying = usePlayerStore(s => s.isPlaying);
   const isLoadingSong = usePlayerStore(s => s.isLoadingSong);
+  const isTransitioning = usePlayerStore(s => s.isTransitioning);
   const shuffleEnabled = usePlayerStore(s => s.shuffleEnabled);
   const speed = usePlayerStore(s => s.getCurrentPlaybackSpeed());
   const restrictedMode = usePlayerStore(s => s.restrictedMode);
@@ -130,9 +131,9 @@ export function PlayerControls() {
       {/* Previous */}
       <button
         onClick={handlePrev}
-        disabled={isLoadingSong && isPlaying}
+        disabled={isTransitioning}
         className={`p-2 sm:p-3 rounded-full transition-colors min-w-[40px] min-h-[40px] sm:min-w-[48px] sm:min-h-[48px] flex items-center justify-center ${
-          isLoadingSong && isPlaying
+          isTransitioning
             ? 'text-text-muted opacity-50 cursor-not-allowed'
             : 'text-text-primary hover:bg-bg-tertiary'
         }`}
@@ -167,9 +168,9 @@ export function PlayerControls() {
       {/* Next */}
       <button
         onClick={handleNext}
-        disabled={isLoadingSong && isPlaying}
+        disabled={isTransitioning}
         className={`p-2 sm:p-3 rounded-full transition-colors min-w-[40px] min-h-[40px] sm:min-w-[48px] sm:min-h-[48px] flex items-center justify-center ${
-          isLoadingSong && isPlaying
+          isTransitioning
             ? 'text-text-muted opacity-50 cursor-not-allowed'
             : 'text-text-primary hover:bg-bg-tertiary'
         }`}

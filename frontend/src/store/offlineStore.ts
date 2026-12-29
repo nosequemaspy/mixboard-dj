@@ -37,6 +37,7 @@ type DownloadError =
 
 interface OfflineStore {
   cachedSessions: Record<number, CachedSessionMeta>;
+  cachedSongIdsSet: Set<number>;
   activeDownload: ActiveDownload | null;
   isOnline: boolean;
   lastError: DownloadError;
@@ -51,6 +52,14 @@ interface OfflineStore {
   initOnlineStatus: () => () => void;
   syncMetaWithCache: () => Promise<void>;
   clearError: () => void;
+}
+
+function computeCachedSongIds(meta: Record<number, CachedSessionMeta>): Set<number> {
+  const ids = new Set<number>();
+  for (const s of Object.values(meta)) {
+    for (const id of s.cachedSongIds) ids.add(id);
+  }
+  return ids;
 }
 
 function loadMeta(): Record<number, CachedSessionMeta> {
@@ -92,6 +101,7 @@ async function getStorageEstimate(): Promise<{ usage: number; quota: number } | 
 
 export const useOfflineStore = create<OfflineStore>((set, get) => ({
   cachedSessions: loadMeta(),
+  cachedSongIdsSet: computeCachedSongIds(loadMeta()),
   activeDownload: null,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   lastError: null,
@@ -165,7 +175,7 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
 
     if (changed) {
       saveMeta(meta);
-      set({ cachedSessions: { ...meta } });
+      set({ cachedSessions: { ...meta }, cachedSongIdsSet: computeCachedSongIds(meta) });
     }
   },
 
@@ -407,6 +417,7 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
     set({
       activeDownload: null,
       cachedSessions: { ...meta },
+      cachedSongIdsSet: computeCachedSongIds(meta),
       lastError: (failedCount > 0 && !storageFull)
         ? { type: 'partial_complete', completed, failed: failedCount, total }
         : storageFull
@@ -444,7 +455,7 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
     }
     if (changed) {
       saveMeta(meta);
-      set({ cachedSessions: { ...meta } });
+      set({ cachedSessions: { ...meta }, cachedSongIdsSet: computeCachedSongIds(meta) });
     }
   },
 
@@ -480,7 +491,7 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
 
     delete meta[sessionId];
     saveMeta(meta);
-    set({ cachedSessions: { ...meta } });
+    set({ cachedSessions: { ...meta }, cachedSongIdsSet: computeCachedSongIds(meta) });
   },
 
   clearAllCache: async () => {
@@ -491,6 +502,6 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
     }
     const meta: Record<number, CachedSessionMeta> = {};
     saveMeta(meta);
-    set({ cachedSessions: meta });
+    set({ cachedSessions: meta, cachedSongIdsSet: new Set() });
   },
 }));
