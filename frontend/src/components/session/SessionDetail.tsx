@@ -12,6 +12,8 @@ import { PlayerControls } from '../player/PlayerControls';
 import { QueueSection } from '../player/QueueSection';
 import { usePlayerStore } from '../../store/playerStore';
 import { useSessionStore } from '../../store/sessionStore';
+import { useOfflineStore } from '../../store/offlineStore';
+import { OfflineDownloadBar } from '../player/OfflineDownloadBar';
 
 interface SessionDetailProps {
   session: SessionData;
@@ -170,6 +172,19 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
   const restrictedMode = usePlayerStore(s => s.restrictedMode);
   const currentItemId = usePlayerStore(s => s.currentItemId);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+
+  const activeDownload = useOfflineStore(s => s.activeDownload);
+  const cachedSessions = useOfflineStore(s => s.cachedSessions);
+  const isSessionCached = !!cachedSessions[session.id];
+  const cachedMeta = cachedSessions[session.id];
+  const totalSongs = session.items.filter(i => i.song && !i.separator_text).length;
+  const cachedCount = cachedMeta?.cachedSongIds?.length ?? 0;
+  const isFullyCached = cachedCount >= totalSongs && totalSongs > 0;
+
+  const handleDownloadOffline = () => {
+    if (activeDownload) return;
+    useOfflineStore.getState().downloadSession(session.id);
+  };
 
   useEffect(() => {
     return () => {
@@ -390,6 +405,36 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
           </div>
         </div>
         <div className="flex items-center gap-1">
+          {/* Offline download button */}
+          <button
+            onClick={handleDownloadOffline}
+            disabled={!!activeDownload}
+            className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium min-h-[32px] transition-colors ${
+              isFullyCached
+                ? 'bg-success/20 text-success'
+                : activeDownload
+                ? 'bg-blue-500/20 text-blue-400 opacity-60'
+                : 'bg-blue-500/20 text-blue-400 hover:bg-blue-500/30'
+            }`}
+            title={isFullyCached ? `${cachedCount} canciones en cache` : activeDownload ? 'Descargando...' : 'Descargar toda la sesion para uso offline'}
+          >
+            {isFullyCached ? (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 6L9 17l-5-5" />
+              </svg>
+            ) : activeDownload ? (
+              <svg className="animate-spin" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <circle cx="12" cy="12" r="10" strokeDasharray="31.4 31.4" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            )}
+            {isFullyCached ? 'Offline' : isSessionCached ? `${cachedCount}/${totalSongs}` : 'Offline'}
+          </button>
           {/* Player mode toggle */}
           <button
             onClick={handleTogglePlayer}
@@ -543,6 +588,9 @@ export function SessionDetail({ session, password, onUpdate, onAddSong, onDuplic
           <Button size="sm" variant="primary" onClick={onAddSong}>Add Song</Button>
         </div>
       </div>
+
+      {/* Offline download progress */}
+      {activeDownload && <OfflineDownloadBar />}
 
       {/* Player UI (when active) */}
       {playerActive && (
