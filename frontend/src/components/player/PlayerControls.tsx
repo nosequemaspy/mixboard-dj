@@ -19,9 +19,9 @@ export function PlayerControls() {
   const handlePlayPause = () => {
     const store = usePlayerStore.getState();
     if (!store.currentItemId) {
-      // Nothing playing — start from first unplayed song
-      const filtered = store.getFilteredItems();
-      const first = filtered.find(i => !store.playedSongIds.has(i.song_id)) || filtered[0];
+      // Nothing playing — start from first unplayed song in playback tag
+      const items = store.getPlaybackItems();
+      const first = items.find(i => !store.playedSongIds.has(i.song_id)) || items[0];
       if (first) {
         store.playItem(first);
       }

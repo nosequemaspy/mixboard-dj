@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
-import { usePlayerStore } from '../../store/playerStore';
+import { usePlayerStore, getResumeState, clearResumeState } from '../../store/playerStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useOfflineStore } from '../../store/offlineStore';
 import { QueueSection } from './QueueSection';
@@ -322,12 +322,17 @@ function SortableSongRow({ item, isPlayed, isCurrent, isNext, songIndex, folders
 
 export function PlayerPlaylist() {
   const activeTagId = usePlayerStore(s => s.activeTagId);
+  const playbackTagId = usePlayerStore(s => s.playbackTagId);
   const folders = usePlayerStore(s => s.folders);
   const sessionId = usePlayerStore(s => s.sessionId);
   const currentItemId = usePlayerStore(s => s.currentItemId);
+  const isPlaying = usePlayerStore(s => s.isPlaying);
   const playedSongIds = usePlayerStore(s => s.playedSongIds);
   const currentTime = usePlayerStore(s => s.currentTime);
   const restrictedMode = usePlayerStore(s => s.restrictedMode);
+  const playlistEnded = usePlayerStore(s => s.playlistEnded);
+  const playlistEndedTagName = usePlayerStore(s => s.playlistEndedTagName);
+  const [resumeBanner, setResumeBanner] = useState<{ songTitle: string; time: number } | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ title: string; message: string; action: () => void } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -344,6 +349,11 @@ export function PlayerPlaylist() {
   const cachedSessions = useOfflineStore(s => s.cachedSessions);
   const activeDownload = useOfflineStore(s => s.activeDownload);
   const cachedSongIds = useOfflineStore(s => s.cachedSongIdsSet);
+  const sessionItems = usePlayerStore(s => s.sessionItems);
+  const offlineCachedMeta = sessionId ? cachedSessions[sessionId] : null;
+  const offlineCachedCount = offlineCachedMeta?.cachedSongIds?.length ?? 0;
+  const offlineTotalSongs = sessionItems.filter(i => i.song && !i.separator_text).length;
+  const offlineFullyCached = offlineCachedMeta != null && offlineCachedCount >= offlineTotalSongs && offlineTotalSongs > 0;
 
   useEffect(() => {
     if (creatingTag && tagInputRef.current) tagInputRef.current.focus();
@@ -354,6 +364,29 @@ export function PlayerPlaylist() {
     setSelectedForDownload(new Set());
   }, [activeTagId]);
 
+
+  // Check for resume state on mount
+  useEffect(() => {
+    if (!sessionId) return;
+    const resume = getResumeState(sessionId);
+    if (resume) {
+      const item = usePlayerStore.getState().sessionItems.find(i => i.id === resume.currentItemId);
+      if (item) {
+        setResumeBanner({ songTitle: item.song.title, time: resume.currentTime });
+      }
+    }
+  }, [sessionId]);
+
+  // Warn on close while playing
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (usePlayerStore.getState().isPlaying) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, []);
 
   // Close offline menu on click outside
   useEffect(() => {
@@ -764,6 +797,89 @@ export function PlayerPlaylist() {
         )}
       </div>
 
+      {/* "Playing from" banner when viewing a different tag */}
+      {playbackTagId !== activeTagId && (isPlaying || currentItemId) && (() => {
+        const playbackFolder = playbackTagId !== null
+          ? folders.find(f => f.id === playbackTagId)
+          : null;
+        const tagName = playbackFolder?.name ?? 'Todas';
+        return (
+          <div
+            className="px-4 py-2 border-b border-border flex-shrink-0 bg-accent/5 flex items-center gap-2 cursor-pointer hover:bg-accent/10 transition-colors"
+            onClick={() => usePlayerStore.getState().setActiveTag(playbackTagId)}
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
+            </span>
+            <span className="text-xs text-accent font-medium">
+              Sonando desde: {tagName}
+            </span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-accent/60 ml-auto">
+              <polyline points="9 18 15 12 9 6" />
+            </svg>
+          </div>
+        );
+      })()}
+
+      {/* Playlist ended banner */}
+      {playlistEnded && playlistEndedTagName && (
+        <div className="px-4 py-2.5 border-b border-border flex-shrink-0 bg-amber-500/10 flex items-center gap-2">
+          <span className="text-xs text-amber-400 font-medium flex-1">
+            Termino: {playlistEndedTagName}
+          </span>
+          <button
+            onClick={() => usePlayerStore.getState().replayTag()}
+            className="text-xs px-2.5 py-1 rounded bg-accent/20 text-accent hover:bg-accent/30 transition-colors font-medium"
+          >
+            Repetir
+          </button>
+          <button
+            onClick={() => usePlayerStore.getState().dismissPlaylistEnded()}
+            className="text-xs px-2 py-1 rounded text-text-muted hover:text-text-primary hover:bg-bg-tertiary transition-colors"
+          >
+            Cerrar
+          </button>
+        </div>
+      )}
+
+      {/* Resume banner */}
+      {resumeBanner && !currentItemId && (
+        <div className="px-4 py-2.5 border-b border-border flex-shrink-0 bg-blue-500/10 flex items-center gap-2">
+          <span className="text-xs text-blue-400 font-medium flex-1 truncate">
+            Continuar: {resumeBanner.songTitle} a {formatTime(resumeBanner.time)}?
+          </span>
+          <button
+            onClick={() => {
+              if (!sessionId) return;
+              const resume = getResumeState(sessionId);
+              if (resume) {
+                const item = usePlayerStore.getState().sessionItems.find(i => i.id === resume.currentItemId);
+                if (item) {
+                  usePlayerStore.setState({ playbackTagId: resume.playbackTagId });
+                  usePlayerStore.getState().playItem(item);
+                  setTimeout(() => {
+                    usePlayerStore.getState().setCurrentTime(resume.currentTime);
+                    getPlaybackEngine().seek(resume.currentTime);
+                  }, 500);
+                }
+              }
+              clearResumeState();
+              setResumeBanner(null);
+            }}
+            className="text-xs px-2.5 py-1 rounded bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 transition-colors font-medium whitespace-nowrap"
+          >
+            Continuar
+          </button>
+          <button
+            onClick={() => { clearResumeState(); setResumeBanner(null); }}
+            className="text-xs px-2 py-1 rounded text-text-muted hover:text-text-primary hover:bg-bg-tertiary transition-colors"
+          >
+            No
+          </button>
+        </div>
+      )}
+
       {/* Search bar */}
       <div className="px-4 py-2 border-b border-border flex-shrink-0">
         <div className="relative">
@@ -796,17 +912,19 @@ export function PlayerPlaylist() {
           <button
             onClick={() => setOfflineMenuOpen(!offlineMenuOpen)}
             className={`p-1.5 rounded transition-colors ${
-              sessionId && cachedSessions[sessionId]
+              offlineFullyCached
                 ? 'text-green-400 hover:text-green-300'
                 : activeDownload
                   ? 'text-blue-400 animate-pulse'
-                  : 'text-text-muted hover:text-accent'
+                  : offlineCachedMeta
+                    ? 'text-amber-400 hover:text-amber-300'
+                    : 'text-text-muted hover:text-accent'
             }`}
-            title={sessionId && cachedSessions[sessionId] ? 'Sesion disponible offline' : 'Descargar para offline'}
+            title={offlineFullyCached ? 'Sesion disponible offline' : offlineCachedMeta ? `${offlineCachedCount}/${offlineTotalSongs} canciones offline` : 'Descargar para offline'}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>
-              {sessionId && cachedSessions[sessionId] ? (
+              {offlineFullyCached ? (
                 <path d="M9 12l2 2 4-4" strokeWidth="2"/>
               ) : (
                 <>

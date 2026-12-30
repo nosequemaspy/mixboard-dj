@@ -18,8 +18,13 @@ interface PlayerStore {
   duration: number;
 
   // Tag navigation
-  activeTagId: number | null;
+  activeTagId: number | null; // what the user is VIEWING
+  playbackTagId: number | null; // what is PLAYING — set when user plays a song
   mainPlaylistPosition: number; // saved position when entering a tag
+
+  // Playlist ended state
+  playlistEnded: boolean;
+  playlistEndedTagName: string | null;
 
   // Queue
   queue: QueueEntry[];
@@ -71,9 +76,12 @@ interface PlayerStore {
   skipUnavailableSong: (songId: number) => void;
   clearSkippedSongs: () => void;
   toggleShuffle: () => void;
+  dismissPlaylistEnded: () => void;
+  replayTag: () => void;
   getNextItem: () => SessionItem | null;
   getPreviousItem: () => SessionItem | null;
   getFilteredItems: () => SessionItem[];
+  getPlaybackItems: () => SessionItem[];
   getAllItemsWithSeparators: () => SessionItem[];
   getCurrentPlaybackSpeed: () => number;
 }
@@ -87,6 +95,8 @@ function fisherYatesShuffle(arr: number[]): number[] {
   return shuffled;
 }
 
+let _lastPersistTime = 0;
+
 export const usePlayerStore = create<PlayerStore>((set, get) => ({
   sessionId: null,
   sessionItems: [],
@@ -97,7 +107,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   currentTime: 0,
   duration: 0,
   activeTagId: null,
+  playbackTagId: null,
   mainPlaylistPosition: 0,
+  playlistEnded: false,
+  playlistEndedTagName: null,
   queue: [],
   queueResumeItemId: null,
   shuffleEnabled: false,
@@ -137,16 +150,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       const playedIds = new Set(
         items.filter(i => i.is_played).map(i => i.song_id)
       );
-      // Preserve activeTagId if reloading the same session (e.g. navigating back to Player)
+      // Preserve tags if reloading the same session (e.g. navigating back to Player)
       const currentState = get();
-      const preserveTag = currentState.sessionId === sessionId ? currentState.activeTagId : null;
+      const isSameSession = currentState.sessionId === sessionId;
       set({
         sessionId,
         sessionItems: items,
         folders,
         playedSongIds: playedIds,
         skippedSongIds: new Set(),
-        activeTagId: preserveTag,
+        activeTagId: isSameSession ? currentState.activeTagId : null,
+        playbackTagId: isSameSession ? currentState.playbackTagId : null,
         queue: [],
         currentItemId: null,
         currentSongId: null,
@@ -154,6 +168,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
         currentTime: 0,
         duration: 0,
         mainPlaylistPosition: 0,
+        playlistEnded: false,
+        playlistEndedTagName: null,
       });
     }
   },
@@ -181,6 +197,18 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       .sort((a, b) => (a.folder_position ?? 0) - (b.folder_position ?? 0));
   },
 
+  getPlaybackItems: () => {
+    const { sessionItems, playbackTagId } = get();
+    if (playbackTagId === null) {
+      return sessionItems
+        .filter(i => i.song && !i.separator_text)
+        .sort((a, b) => a.position - b.position);
+    }
+    return sessionItems
+      .filter(i => (i.folder_ids ?? []).includes(playbackTagId) && i.song && !i.separator_text)
+      .sort((a, b) => (a.folder_position ?? 0) - (b.folder_position ?? 0));
+  },
+
   getAllItemsWithSeparators: () => {
     const { sessionItems, activeTagId } = get();
     if (activeTagId === null) {
@@ -194,6 +222,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   playItem: (item) => {
+    const { activeTagId } = get();
     set({
       currentItemId: item.id,
       currentSongId: item.song_id,
@@ -203,12 +232,24 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       duration: item.song.duration_seconds,
       queueResumeItemId: null,
       sessionPlayerActive: true,
+      playbackTagId: activeTagId,
+      playlistEnded: false,
+      playlistEndedTagName: null,
     });
+    // Regenerate shuffle order for the playback tag
+    if (get().shuffleEnabled) {
+      const playbackItems = get().getPlaybackItems();
+      const unplayedIndices = playbackItems
+        .map((it, i) => ({ it, i }))
+        .filter(({ it }) => !get().playedSongIds.has(it.song_id))
+        .map(({ i }) => i);
+      set({ shuffledOrder: fisherYatesShuffle(unplayedIndices) });
+    }
   },
 
   getNextItem: () => {
     const { queue, currentItemId, queueResumeItemId, playedSongIds, skippedSongIds, shuffleEnabled, shuffledOrder } = get();
-    const filtered = get().getFilteredItems();
+    const filtered = get().getPlaybackItems();
 
     // Queue takes priority
     if (queue.length > 0) {
@@ -254,7 +295,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   getPreviousItem: () => {
     const { currentItemId, shuffleEnabled, shuffledOrder } = get();
-    const filtered = get().getFilteredItems();
+    const filtered = get().getPlaybackItems();
     if (filtered.length === 0) return null;
 
     const currentIndex = filtered.findIndex(i => i.id === currentItemId);
@@ -306,8 +347,18 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
       set({ queueResumeItemId: null });
       state.playItem(nextItem);
     } else {
-      // No more songs
-      set({ isPlaying: false, isLoadingSong: false, queueResumeItemId: null });
+      // No more songs — show playlist ended banner
+      const { playbackTagId, folders } = get();
+      const tagName = playbackTagId !== null
+        ? folders.find(f => f.id === playbackTagId)?.name ?? 'etiqueta'
+        : 'Todas';
+      set({
+        isPlaying: false,
+        isLoadingSong: false,
+        queueResumeItemId: null,
+        playlistEnded: true,
+        playlistEndedTagName: tagName,
+      });
     }
   },
 
@@ -325,7 +376,23 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   setIsPlaying: (playing) => set({ isPlaying: playing }),
-  setCurrentTime: (time) => set({ currentTime: time }),
+  setCurrentTime: (time) => {
+    set({ currentTime: time });
+    // Throttled persist to sessionStorage for resume-on-reload
+    const now = Date.now();
+    if (now - _lastPersistTime > 5000) {
+      _lastPersistTime = now;
+      const { sessionId, currentItemId, currentSongId, playbackTagId } = get();
+      if (sessionId && currentItemId) {
+        try {
+          sessionStorage.setItem('mixboard_resume', JSON.stringify({
+            sessionId, currentItemId, currentSongId, currentTime: time,
+            playbackTagId, timestamp: now,
+          }));
+        } catch { /* quota exceeded — ignore */ }
+      }
+    }
+  },
   setDuration: (duration) => set({ duration }),
 
   addToQueue: (item) => {
@@ -353,38 +420,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
   },
 
   setActiveTag: (tagId) => {
-    const state = get();
-    if (tagId === null && state.activeTagId !== null) {
-      // Returning to "Todas" — no special position restore needed
-      set({ activeTagId: null });
-    } else {
-      // Save current position before switching to tag
-      const filtered = state.getFilteredItems();
-      const currentIndex = filtered.findIndex(i => i.id === state.currentItemId);
-      set({
-        activeTagId: tagId,
-        mainPlaylistPosition: currentIndex >= 0 ? currentIndex : 0,
-      });
-    }
-    // Regenerate shuffle order for new view
-    if (get().shuffleEnabled) {
-      const filtered = get().getFilteredItems();
-      const unplayedIndices = filtered
-        .map((item, i) => ({ item, i }))
-        .filter(({ item }) => !get().playedSongIds.has(item.song_id))
-        .map(({ i }) => i);
-      set({ shuffledOrder: fisherYatesShuffle(unplayedIndices) });
-    }
-
-    // Auto-play first unplayed song when selecting a tag and nothing is playing
-    const afterState = get();
-    if (!afterState.isPlaying && tagId !== null) {
-      const filtered = afterState.getFilteredItems();
-      const firstUnplayed = filtered.find(i => !afterState.playedSongIds.has(i.song_id) && i.song) || filtered[0];
-      if (firstUnplayed) {
-        afterState.playItem(firstUnplayed);
-      }
-    }
+    // Only changes the VIEW — does not affect what is currently playing
+    set({ activeTagId: tagId });
   },
 
   markPlayed: (songId) => {
@@ -402,17 +439,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
 
   resetAllPlayed: () => {
     const state = get();
-    set({ playedSongIds: new Set() });
+    set({ playedSongIds: new Set(), playlistEnded: false, playlistEndedTagName: null });
 
     if (state.sessionId) {
       const password = useSessionStore.getState().getPassword(state.sessionId);
       api.resetAllPlayed(state.sessionId, password).catch(() => {});
     }
 
-    // Regenerate shuffle
+    // Regenerate shuffle based on playback tag
     if (state.shuffleEnabled) {
-      const filtered = get().getFilteredItems();
-      const indices = filtered.map((_, i) => i);
+      const playbackItems = get().getPlaybackItems();
+      const indices = playbackItems.map((_, i) => i);
       set({ shuffledOrder: fisherYatesShuffle(indices) });
     }
   },
@@ -433,8 +470,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     const state = get();
     const newEnabled = !state.shuffleEnabled;
     if (newEnabled) {
-      const filtered = state.getFilteredItems();
-      const unplayedIndices = filtered
+      const playbackItems = state.getPlaybackItems();
+      const unplayedIndices = playbackItems
         .map((item, i) => ({ item, i }))
         .filter(({ item }) => !state.playedSongIds.has(item.song_id))
         .map(({ i }) => i);
@@ -447,6 +484,19 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     }
   },
 
+  dismissPlaylistEnded: () => {
+    set({ playlistEnded: false, playlistEndedTagName: null });
+  },
+
+  replayTag: () => {
+    get().resetAllPlayed();
+    // Start playing the first song again
+    const playbackItems = get().getPlaybackItems();
+    if (playbackItems.length > 0) {
+      get().playItem(playbackItems[0]);
+    }
+  },
+
   getCurrentPlaybackSpeed: () => {
     const { currentItemId, sessionItems } = get();
     if (!currentItemId) return 1.0;
@@ -455,3 +505,32 @@ export const usePlayerStore = create<PlayerStore>((set, get) => ({
     return getEffectivePlaybackSettings(item).playback_speed;
   },
 }));
+
+// Resume state for reload recovery
+const RESUME_MAX_AGE = 4 * 60 * 60 * 1000; // 4 hours
+
+export interface ResumeState {
+  sessionId: number;
+  currentItemId: number;
+  currentSongId: number;
+  currentTime: number;
+  playbackTagId: number | null;
+  timestamp: number;
+}
+
+export function getResumeState(sessionId: number): ResumeState | null {
+  try {
+    const raw = sessionStorage.getItem('mixboard_resume');
+    if (!raw) return null;
+    const data: ResumeState = JSON.parse(raw);
+    if (data.sessionId !== sessionId) return null;
+    if (Date.now() - data.timestamp > RESUME_MAX_AGE) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+export function clearResumeState() {
+  sessionStorage.removeItem('mixboard_resume');
+}

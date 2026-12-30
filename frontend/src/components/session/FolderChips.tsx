@@ -41,9 +41,6 @@ export function TagSidebar({
   onRename,
   readOnly = false,
   horizontal = false,
-  selectedItem,
-  onAssignTag,
-  onAssignTagAtPosition,
 }: TagSidebarProps) {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -52,8 +49,6 @@ export function TagSidebar({
   const [editName, setEditName] = useState('');
   const [editColor, setEditColor] = useState('');
   const [contextMenu, setContextMenu] = useState<{ folderId: number; x: number; y: number } | null>(null);
-  const [tagPopup, setTagPopup] = useState<{ folderId: number; rect: DOMRect } | null>(null);
-  const tagPopupRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
 
@@ -72,28 +67,8 @@ export function TagSidebar({
     return () => window.removeEventListener('click', close);
   }, [contextMenu]);
 
-  // Close tag popup on click outside
-  useEffect(() => {
-    if (!tagPopup) return;
-    const close = (e: MouseEvent) => {
-      if (tagPopupRef.current && !tagPopupRef.current.contains(e.target as Node)) setTagPopup(null);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [tagPopup]);
-
-  // Close tag popup when selectedItem changes
-  useEffect(() => {
-    setTagPopup(null);
-  }, [selectedItem?.id]);
-
-  const handleFolderClick = (folderId: number, e: React.MouseEvent) => {
-    if (selectedItem && onAssignTag) {
-      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setTagPopup(prev => prev?.folderId === folderId ? null : { folderId, rect });
-    } else {
-      onFolderChange(folderId);
-    }
+  const handleFolderClick = (folderId: number) => {
+    onFolderChange(folderId);
   };
 
   const handleCreate = () => {
@@ -133,90 +108,12 @@ export function TagSidebar({
     }
   };
 
-  // Tag popup component (shared between layouts)
-  const renderTagPopup = () => {
-    if (!tagPopup || !selectedItem) return null;
-    const folder = folders.find(f => f.id === tagPopup.folderId);
-    if (!folder) return null;
-    const isAssigned = selectedItem.folderIds.includes(folder.id);
-    const actionLabel = isAssigned ? 'Mover' : 'Agregar';
-    return (
-      <div
-        ref={tagPopupRef}
-        className="fixed z-50 bg-bg-secondary/95 backdrop-blur-sm border border-border/60 rounded-lg shadow-xl py-1 min-w-[200px]"
-        style={{ left: tagPopup.rect.left, top: tagPopup.rect.bottom + 4 }}
-      >
-        {/* Add/Move to start */}
-        <button
-          onClick={() => {
-            if (onAssignTagAtPosition) {
-              onAssignTagAtPosition(selectedItem.id, folder.id, 'start');
-            }
-            setTagPopup(null);
-          }}
-          className="w-full text-left px-3 py-2 text-xs hover:bg-bg-hover/80 flex items-center gap-2 transition-colors text-text-primary"
-        >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="shrink-0" style={{ color: folder.color }}>
-            <path d="M8 11V5M5 7l3-3 3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          {actionLabel} al inicio de {folder.name}
-        </button>
-        {/* Add/Move to end */}
-        <button
-          onClick={() => {
-            if (onAssignTagAtPosition) {
-              onAssignTagAtPosition(selectedItem.id, folder.id, 'end');
-            }
-            setTagPopup(null);
-          }}
-          className="w-full text-left px-3 py-2 text-xs hover:bg-bg-hover/80 flex items-center gap-2 transition-colors text-text-primary"
-        >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="shrink-0" style={{ color: folder.color }}>
-            <path d="M8 5v6M5 9l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          {actionLabel} al final de {folder.name}
-        </button>
-        {/* Remove (only if already assigned) */}
-        {isAssigned && (
-          <>
-            <div className="mx-2 my-0.5 border-t border-border/30" />
-            <button
-              onClick={() => {
-                onAssignTag!(selectedItem.id, folder.id);
-                setTagPopup(null);
-              }}
-              className="w-full text-left px-3 py-2 text-xs hover:bg-bg-hover/80 flex items-center gap-2 transition-colors text-danger"
-            >
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="shrink-0">
-                <path d="M4 8h8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-              </svg>
-              Quitar de {folder.name}
-            </button>
-          </>
-        )}
-        <div className="mx-2 my-0.5 border-t border-border/30" />
-        <button
-          onClick={() => {
-            onFolderChange(folder.id);
-            setTagPopup(null);
-          }}
-          className="w-full text-left px-3 py-2 text-xs text-text-muted hover:bg-bg-hover/80 hover:text-text-primary flex items-center gap-2 transition-colors"
-        >
-          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="shrink-0">
-            <path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          Ir a {folder.name}
-        </button>
-      </div>
-    );
-  };
-
   // Horizontal chip layout (used in public view)
   if (horizontal) {
     return (
       <div className="flex items-center gap-1 px-3 py-2 border-b border-border/40 overflow-x-auto scrollbar-none bg-bg-secondary/40">
         <button
-          onClick={() => { onFolderChange(null); setTagPopup(null); }}
+          onClick={() => onFolderChange(null)}
           className={`shrink-0 text-[11px] px-3 py-1 rounded-md font-medium transition-all duration-150 flex items-center gap-1.5 ${
             activeFolder === null
               ? 'bg-accent text-white shadow-sm shadow-accent/25'
@@ -229,10 +126,10 @@ export function TagSidebar({
         {folders.map(folder => (
           <button
             key={folder.id}
-            onClick={(e) => handleFolderClick(folder.id, e)}
+            onClick={() => handleFolderClick(folder.id)}
             className={`shrink-0 text-[11px] px-3 py-1 rounded-md font-medium transition-all duration-150 flex items-center gap-1.5 ${
               activeFolder === folder.id ? 'text-white shadow-sm' : 'hover:brightness-125'
-            } ${tagPopup?.folderId === folder.id ? 'ring-2 ring-white/40' : ''}`}
+            }`}
             style={{
               backgroundColor: activeFolder === folder.id ? folder.color : `${folder.color}18`,
               color: activeFolder === folder.id ? 'white' : folder.color,
@@ -246,7 +143,6 @@ export function TagSidebar({
             </span>
           </button>
         ))}
-        {renderTagPopup()}
       </div>
     );
   }
@@ -263,7 +159,7 @@ export function TagSidebar({
       <div className="flex-1 overflow-y-auto px-1.5 py-1 space-y-0.5">
         {/* All */}
         <button
-          onClick={() => { onFolderChange(null); setTagPopup(null); }}
+          onClick={() => onFolderChange(null)}
           className={`w-full text-left text-[11px] px-2.5 py-1.5 rounded-md font-medium transition-all duration-150 flex items-center gap-2 ${
             activeFolder === null
               ? 'bg-accent text-white shadow-sm shadow-accent/25'
@@ -310,13 +206,13 @@ export function TagSidebar({
           ) : (
             <button
               key={folder.id}
-              onClick={(e) => handleFolderClick(folder.id, e)}
+              onClick={() => handleFolderClick(folder.id)}
               onContextMenu={e => handleContextMenu(e, folder.id)}
               className={`w-full text-left text-[11px] px-2.5 py-1.5 rounded-md font-medium transition-all duration-150 flex items-center gap-2 ${
                 activeFolder === folder.id
                   ? 'text-white shadow-sm'
                   : 'hover:brightness-125'
-              } ${tagPopup?.folderId === folder.id ? 'ring-2 ring-white/40' : ''}`}
+              }`}
               style={{
                 backgroundColor: activeFolder === folder.id ? folder.color : `${folder.color}12`,
                 color: activeFolder === folder.id ? 'white' : folder.color,
@@ -393,9 +289,6 @@ export function TagSidebar({
           )}
         </div>
       )}
-
-      {/* Tag assign popup */}
-      {renderTagPopup()}
 
       {/* Context menu */}
       {contextMenu && (

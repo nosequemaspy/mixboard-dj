@@ -556,8 +556,8 @@ export function SessionSongList({
   const engine = getAudioEngine();
 
   const handlePlayItem = (item: SessionItem) => {
-    // Sync active tag to playerStore so getNextItem stays within the tag
-    usePlayerStore.getState().setActiveTag(activeFolder);
+    // Sync active tag to playerStore so playItem picks up the right playbackTagId
+    usePlayerStore.setState({ activeTagId: activeFolder });
 
     if (restrictedMode) {
       setConfirmAction({

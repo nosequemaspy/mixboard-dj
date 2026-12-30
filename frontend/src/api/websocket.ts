@@ -1,12 +1,14 @@
 type EventHandler = (data: any) => void;
+type ConnectionHandler = (connected: boolean) => void;
 
 class WSClient {
   private ws: WebSocket | null = null;
   private handlers: Map<string, Set<EventHandler>> = new Map();
+  private connectionHandlers: Set<ConnectionHandler> = new Set();
   private reconnectTimer: number | null = null;
   private reconnectAttempts = 0;
   private maxReconnectDelay = 30000;
-  private pendingMessages: Array<{ event: string; data: any }> = [];
+  private pendingMessages: Array<{ event: string; data: any; timestamp: number }> = [];
   clientId: string | null = null;
 
   connect() {
@@ -27,14 +29,20 @@ class WSClient {
     }
 
     this.ws.onopen = () => {
-      // Flush any messages that were sent before the connection opened
-      for (const msg of this.pendingMessages) {
-        this.ws!.send(JSON.stringify(msg));
+      // Filter out stale messages (> 3s old) before flushing
+      const now = Date.now();
+      const fresh = this.pendingMessages.filter(msg => now - msg.timestamp < 3000);
+      for (const msg of fresh) {
+        this.ws!.send(JSON.stringify({ event: msg.event, data: msg.data }));
       }
       this.pendingMessages = [];
 
       const wasReconnect = this.reconnectAttempts > 0;
       this.reconnectAttempts = 0;
+
+      // Notify connection observers
+      this.connectionHandlers.forEach(h => h(true));
+
       if (wasReconnect) {
         const handlers = this.handlers.get('_reconnect');
         if (handlers) handlers.forEach(h => h({}));
@@ -56,6 +64,7 @@ class WSClient {
 
     this.ws.onclose = () => {
       this.ws = null;
+      this.connectionHandlers.forEach(h => h(false));
       this.scheduleReconnect();
     };
 
@@ -75,8 +84,8 @@ class WSClient {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ event, data }));
     } else {
-      // Buffer message to send when connection opens
-      this.pendingMessages.push({ event, data });
+      // Buffer message to send when connection opens (with timestamp for staleness check)
+      this.pendingMessages.push({ event, data, timestamp: Date.now() });
     }
   }
 
@@ -90,6 +99,11 @@ class WSClient {
 
   isConnected(): boolean {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
+  }
+
+  onConnectionChange(handler: ConnectionHandler): () => void {
+    this.connectionHandlers.add(handler);
+    return () => this.connectionHandlers.delete(handler);
   }
 
   disconnect() {

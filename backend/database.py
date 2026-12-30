@@ -11,6 +11,8 @@ if DATABASE_URL.startswith("sqlite"):
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
 else:
     engine = create_engine(DATABASE_URL, pool_size=5, max_overflow=10, pool_pre_ping=True)

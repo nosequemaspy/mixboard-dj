@@ -45,6 +45,7 @@ export function useRemoteControl(sessionId: number | null, role: 'host' | 'remot
         currentTime: state.currentTime,
         duration: state.duration,
         activeTagId: state.activeTagId,
+        playbackTagId: state.playbackTagId,
         shuffleEnabled: state.shuffleEnabled,
         playedSongIds: Array.from(state.playedSongIds),
         queue: state.queue.map(q => q.item.id),
@@ -72,8 +73,8 @@ export function useRemoteControl(sessionId: number | null, role: 'host' | 'remot
       switch (data.command) {
         case 'play':
           if (!store.currentItemId) {
-            const filtered = store.getFilteredItems();
-            const first = filtered.find(i => !store.playedSongIds.has(i.song_id)) || filtered[0];
+            const items = store.getPlaybackItems();
+            const first = items.find(i => !store.playedSongIds.has(i.song_id)) || items[0];
             if (first) store.playItem(first);
           } else {
             store.setIsPlaying(true);
@@ -84,8 +85,8 @@ export function useRemoteControl(sessionId: number | null, role: 'host' | 'remot
           break;
         case 'toggle':
           if (!store.currentItemId) {
-            const filtered = store.getFilteredItems();
-            const first = filtered.find(i => !store.playedSongIds.has(i.song_id)) || filtered[0];
+            const items = store.getPlaybackItems();
+            const first = items.find(i => !store.playedSongIds.has(i.song_id)) || items[0];
             if (first) store.playItem(first);
           } else {
             store.setIsPlaying(!store.isPlaying);
@@ -167,9 +168,12 @@ export function useRemoteControl(sessionId: number | null, role: 'host' | 'remot
         }
       }
 
-      // Sync active tag
+      // Sync active tag and playback tag
       if (data.activeTagId !== store.activeTagId) {
         usePlayerStore.setState({ activeTagId: data.activeTagId });
+      }
+      if (data.playbackTagId !== store.playbackTagId) {
+        usePlayerStore.setState({ playbackTagId: data.playbackTagId });
       }
 
       // Sync shuffle

@@ -317,8 +317,21 @@ export const useOfflineStore = create<OfflineStore>((set, get) => ({
       try {
         const audioUrl = `/api/audio/stream/${songId}`;
 
+        // Per-song timeout (60s) to avoid hanging on large files or slow network
+        const songAbort = new AbortController();
+        const songTimeout = setTimeout(() => songAbort.abort(), 60000);
+        // Chain: abort if either session-level or per-song timeout fires
+        const onSessionAbort = () => songAbort.abort();
+        signal.addEventListener('abort', onSessionAbort);
+
         // Always re-download to handle file replacements (force re-cache)
-        const audioResponse = await fetch(api.streamUrl(songId), { signal });
+        let audioResponse: Response;
+        try {
+          audioResponse = await fetch(api.streamUrl(songId), { signal: songAbort.signal });
+        } finally {
+          clearTimeout(songTimeout);
+          signal.removeEventListener('abort', onSessionAbort);
+        }
         if (audioResponse.ok) {
           const blob = await audioResponse.blob();
           cacheSize += blob.size;

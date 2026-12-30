@@ -82,7 +82,6 @@ export function usePlaybackEngine() {
             // Engine was invalidated (e.g., after audio edit) — reload fresh
             const item = state.sessionItems.find(i => i.id === state.currentItemId);
             if (item) {
-              state.setTransitionState(true, item.song.title);
               const nextItem = state.getNextItem();
               engine.playSong(item, nextItem);
             }
@@ -96,8 +95,6 @@ export function usePlaybackEngine() {
       if (state.currentItemId !== prevState.currentItemId && state.currentItemId !== null) {
         const item = state.sessionItems.find(i => i.id === state.currentItemId);
         if (item) {
-          // Show transition indicator immediately so skip feels responsive
-          state.setTransitionState(true, item.song.title);
           const nextItem = state.getNextItem();
           engine.playSong(item, nextItem);
         }

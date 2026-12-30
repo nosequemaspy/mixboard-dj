@@ -4,6 +4,7 @@ import { usePlayerStore } from '../../store/playerStore';
 import { useSessionStore } from '../../store/sessionStore';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import { useRemoteControl } from '../../hooks/useRemoteControl';
+import { wsClient } from '../../api/websocket';
 import { matchesSearch } from '../../types';
 import { InstallPrompt } from '../shared/InstallPrompt';
 import { DndContext, closestCenter, type DragEndEvent } from '@dnd-kit/core';
@@ -113,10 +114,18 @@ export function RemoteLayout() {
   const playedSongIds = usePlayerStore(s => s.playedSongIds);
   const sessionItems = usePlayerStore(s => s.sessionItems);
   const activeTagId = usePlayerStore(s => s.activeTagId);
+  const playbackTagId = usePlayerStore(s => s.playbackTagId);
   const folders = usePlayerStore(s => s.folders);
   const queue = usePlayerStore(s => s.queue);
 
   const [showQueue, setShowQueue] = useState(true);
+  const [wsConnected, setWsConnected] = useState(wsClient.isConnected());
+
+  // Track WebSocket connection status
+  useEffect(() => {
+    setWsConnected(wsClient.isConnected());
+    return wsClient.onConnectionChange(setWsConnected);
+  }, []);
 
   // Remote control: this is a REMOTE (sends commands, no audio)
   const { sendCommand } = useRemoteControl(playerSessionId, 'remote');
@@ -175,7 +184,13 @@ export function RemoteLayout() {
         </button>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs px-2 py-0.5 rounded bg-green-500/20 text-green-400">Control remoto</span>
+          <span className={`text-xs px-2 py-0.5 rounded ${
+            wsConnected
+              ? 'bg-green-500/20 text-green-400'
+              : 'bg-red-500/20 text-red-400 animate-pulse'
+          }`}>
+            {wsConnected ? 'Conectado' : 'Reconectando...'}
+          </span>
           <button
             onClick={() => setShowSessionPicker(!showSessionPicker)}
             className="text-sm font-medium text-text-primary hover:text-accent transition-colors truncate max-w-[160px] min-h-[40px] flex items-center px-2"
@@ -325,6 +340,25 @@ export function RemoteLayout() {
               </svg>
             </button>
           </div>
+
+          {/* Playing from indicator */}
+          {playbackTagId !== activeTagId && (isPlaying || currentItemId) && (() => {
+            const playbackFolder = playbackTagId !== null
+              ? folders.find(f => f.id === playbackTagId)
+              : null;
+            const tagName = playbackFolder?.name ?? 'Todas';
+            return (
+              <div className="px-4 py-1.5 border-b border-border flex-shrink-0 bg-accent/5 flex items-center gap-2">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-accent" />
+                </span>
+                <span className="text-xs text-accent font-medium">
+                  Sonando desde: {tagName}
+                </span>
+              </div>
+            );
+          })()}
 
           {/* Tags */}
           <div className="px-4 py-2 border-b border-border overflow-x-auto flex-shrink-0">

@@ -13,6 +13,26 @@ from config import SONGS_DIR, STEMS_DIR, EDITS_DIR
 
 # Limit concurrent audio streams to prevent OOM on 256MB instances
 _audio_stream_semaphore = asyncio.Semaphore(3)
+
+
+async def semaphore_guarded_response(semaphore: asyncio.Semaphore, response: StreamingResponse) -> StreamingResponse:
+    """Wrap a StreamingResponse so the semaphore is released when streaming ends, even on client disconnect."""
+    await semaphore.acquire()
+    original = response.body_iterator
+
+    async def guarded():
+        try:
+            if hasattr(original, '__aiter__'):
+                async for chunk in original:
+                    yield chunk
+            else:
+                for chunk in original:
+                    yield chunk
+        finally:
+            semaphore.release()
+
+    response.body_iterator = guarded()
+    return response
 from database import get_db, SessionLocal
 from websocket.manager import ws_manager
 from models.song import Song
@@ -116,11 +136,8 @@ async def stream_song(song_id: int, request: Request, db: Session = Depends(get_
     file_path = resolve_path(song.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    await _audio_stream_semaphore.acquire()
     response = range_file_response(file_path, request)
-    response.background = BackgroundTasks()
-    response.background.add_task(_audio_stream_semaphore.release)
-    return response
+    return await semaphore_guarded_response(_audio_stream_semaphore, response)
 
 
 @router.get("/download/{song_id}")
@@ -143,11 +160,8 @@ async def stream_stem(stem_id: int, request: Request, db: Session = Depends(get_
     file_path = resolve_path(stem.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    await _audio_stream_semaphore.acquire()
     response = range_file_response(file_path, request)
-    response.background = BackgroundTasks()
-    response.background.add_task(_audio_stream_semaphore.release)
-    return response
+    return await semaphore_guarded_response(_audio_stream_semaphore, response)
 
 
 @router.get("/stem-by-type/{song_id}/{stem_type}")
@@ -158,11 +172,8 @@ async def stream_stem_by_type(song_id: int, stem_type: str, request: Request, db
     file_path = resolve_path(stem.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    await _audio_stream_semaphore.acquire()
     response = range_file_response(file_path, request)
-    response.background = BackgroundTasks()
-    response.background.add_task(_audio_stream_semaphore.release)
-    return response
+    return await semaphore_guarded_response(_audio_stream_semaphore, response)
 
 
 @router.get("/edit/{edit_id}")
@@ -173,11 +184,8 @@ async def stream_edit(edit_id: int, request: Request, db: Session = Depends(get_
     file_path = resolve_path(edited.file_path)
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File not found")
-    await _audio_stream_semaphore.acquire()
     response = range_file_response(file_path, request)
-    response.background = BackgroundTasks()
-    response.background.add_task(_audio_stream_semaphore.release)
-    return response
+    return await semaphore_guarded_response(_audio_stream_semaphore, response)
 
 
 @router.get("/edits/{song_id}", response_model=list[EditedSongResponse])
